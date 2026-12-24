@@ -53,6 +53,6 @@ export class Ball {
     this.mesh.visible = k > 0; this.core.visible = this.rope.visible = k > 0.3; if (k <= 0) return; this.core.scale.setScalar(step(0.3, 0.8, k)); this.rope.scale.y = 1; this.rope.position.y = this.at.y + 5.4 + 9 * (1 - step(0.3, 0.7, k));
     this.turn += dt * 0.055 * step(0.8, 1, k); const spin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -this.turn * Math.PI * 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
     this.to.forEach((to, i) => { const e = step(this.when[i]! , this.when[i]! + 0.28, k), end = to.clone().applyQuaternion(spin), face = new THREE.Quaternion().setFromUnitVectors(z, end.clone().normalize()), fly = new THREE.Quaternion().setFromEuler(new THREE.Euler(t * 5 + i, t * 3 + i * 2, 0)); end.add(this.at); const start = this.from[i]!; p.copy(start).lerp(end, e); p.y += Math.sin(Math.PI * e) * 1.6; p.z += Math.sin(Math.PI * e) * 2.2; q.copy(fly).slerp(face, step(0.7, 1, e)); one.setScalar(k < this.when[i]! ? 0.001 : 1); this.mesh.setMatrixAt(i, m.compose(p, q, one)); });
-    this.mesh.instanceMatrix.needsUpdate = true; this.light.decay = 10 + (this.turn % 1000); this.light.intensity = 34 * step(0.86, 1, k); this.lit.value = step(0.84, 0.95, k);
+    this.mesh.instanceMatrix.needsUpdate = true; this.light.decay = 10 + (this.turn % 1000); this.light.intensity = 21 * step(0.86, 1, k); this.lit.value = step(0.84, 0.95, k);
   }
 }

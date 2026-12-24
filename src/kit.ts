@@ -2,22 +2,27 @@ import * as THREE from 'three';
 
 export type Rgb = [number, number, number];
 
+const LEVEL = new Set(['brick', 'rubble', 'plaster', 'tilewall']);
+
 /** Puts many small pieces that share a surface into one mesh. */
 export class Kit {
-  private readonly heaps = new Map<string, { p: number[]; n: number[]; c: number[]; i: number[] }>();
+  private readonly heaps = new Map<string, { p: number[]; n: number[]; c: number[]; l: number[]; i: number[] }>();
   /** Everything added next is moved by this. */
   readonly place = new THREE.Matrix4();
   private readonly v = new THREE.Vector3();
   private readonly turn = new THREE.Matrix3();
 
-  add(what: string, p: ArrayLike<number>, n: ArrayLike<number>, i: ArrayLike<number>, color: Rgb | ((x: number, y: number, z: number) => Rgb), m = new THREE.Matrix4()): void {
-    let h = this.heaps.get(what);
-    if (!h) this.heaps.set(what, (h = { p: [], n: [], c: [], i: [] }));
-    const all = new THREE.Matrix4().multiplyMatrices(this.place, m), from = h.p.length / 3;
+  add(what: string, p: ArrayLike<number>, n: ArrayLike<number>, i: ArrayLike<number>, color: Rgb | ((x: number, y: number, z: number) => Rgb), m = new THREE.Matrix4(), loc?: ArrayLike<number>): void {
+    // A long street is kept in pieces, so that what is out of sight costs nothing.
+    const all = new THREE.Matrix4().multiplyMatrices(this.place, m), key = `${what}|${Math.floor(this.v.set(p[0]!, p[1]!, p[2]!).applyMatrix4(all).x / 13)}`;
+    let h = this.heaps.get(key);
+    if (!h) this.heaps.set(key, (h = { p: [], n: [], c: [], l: [], i: [] }));
+    const from = h.p.length / 3;
     this.turn.getNormalMatrix(all);
     for (let k = 0; k < p.length; k += 3) {
       this.v.set(p[k]!, p[k + 1]!, p[k + 2]!).applyMatrix4(all);
       h.p.push(this.v.x, this.v.y, this.v.z);
+      if (loc) h.l.push(loc[k]!, loc[k + 1]!, loc[k + 2]!); else h.l.push(this.v.x, this.v.y, this.v.z);
       h.c.push(...(typeof color === 'function' ? color(this.v.x, this.v.y, this.v.z) : color));
       this.v.set(n[k]!, n[k + 1]!, n[k + 2]!).applyMatrix3(this.turn).normalize();
       h.n.push(this.v.x, this.v.y, this.v.z);
@@ -36,7 +41,13 @@ export class Kit {
     const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0)).setPosition(x, y, z);
     // No two boards are quite the same.
     const own = 0.82 + 0.36 * Math.abs(Math.sin(x * 91.7 + y * 47.3 + z * 23.1));
-    this.add(what, p, n, i, [color[0] * own, color[1] * own, color[2] * own], m);
+    // The grain runs along the piece, and every piece was cut from another place. Masonry keeps its courses level.
+    let loc: number[] | undefined;
+    if (!LEVEL.has(what)) {
+      const size = [w, h, d], order = what === 'sheet' ? [0, 2, 1] : [0, 1, 2].sort((a, b) => size[b]! - size[a]!), u = (own * 531.7) % 7, v = (own * 917.3) % 7;
+      loc = p.map((_, k) => p[k - (k % 3) + order[k % 3]!]! + (k % 3 === 0 ? u : k % 3 === 1 ? v : 0));
+    }
+    this.add(what, p, n, i, [color[0] * own, color[1] * own, color[2] * own], m, loc);
   }
 
   /** A rod between two points. */
@@ -72,12 +83,14 @@ export class Kit {
   }
 
   finish(into: THREE.Object3D, surfaces: Record<string, THREE.Material>, quiet: string[] = []): void {
-    for (const [name, h] of this.heaps) {
+    for (const [key, h] of this.heaps) {
+      const name = key.split('|')[0]!;
       const g = new THREE.BufferGeometry(), m = surfaces[name];
       if (!m) throw new Error(`No surface "${name}"`);
       g.setAttribute('position', new THREE.Float32BufferAttribute(h.p, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(h.n, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(h.c, 3));
+      g.setAttribute('aLoc', new THREE.Float32BufferAttribute(h.l, 3));
       g.setIndex(h.i);
       const made = new THREE.Mesh(g, m);
       made.name = name;

@@ -7,7 +7,18 @@ canvas { position: fixed; inset: 0; display: block; touch-action: none; cursor: 
 .sound { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); width: 48px; height: 48px; padding: 12px; border: 0; background: none; color: rgb(255 236 206 / 0.72); cursor: pointer; }
 .sound:hover, .sound:focus-visible { color: rgb(255 244 224); }
 .sound:focus-visible { outline: 2px solid rgb(255 214 160); outline-offset: -6px; border-radius: 12px; }
-.sound svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #000); }
-.sound .off, .sound[aria-pressed='true'] .waves { display: none; }
-.sound[aria-pressed='true'] .off { display: inline; }
-.hint { position: fixed; left: calc(max(10px, env(safe-area-inset-left)) + 48px); bottom: max(10px, env(safe-area-inset-bottom)); font: 500 16px/48px 'Avenir Next', Avenir, 'Segoe UI', system-ui, sans-serif; color: rgb(255 236 206 / 0.86); text-shadow: 0 1px 6px #000, 0 0 2px #000; pointer-events: none; }
+svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 3px #000); }
+[hidden] { display: none !important; }
+/* No music, no dance: the town waits behind this. */
+.gate { position: fixed; inset: 0; z-index: 2; width: 100%; height: 100%; padding: 0; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; cursor: pointer; outline: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  background: radial-gradient(ellipse at center, rgb(4 7 13 / 0.62), rgb(4 7 13 / 0.3) 60%, rgb(4 7 13 / 0.6)); color: #ffeccc; animation: rise 0.45s ease-out both; }
+.ring { position: relative; display: grid; place-items: center; width: 104px; height: 104px; border-radius: 50%; background: rgb(255 196 110 / 0.16); box-shadow: inset 0 0 0 2px rgb(255 220 170 / 0.9), 0 0 44px rgb(255 180 90 / 0.4); transition: background 0.2s; }
+.ring::before { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 2px rgb(255 220 170 / 0.8); animation: ring 1s ease-out infinite; }
+.ring svg { width: 50px; height: 50px; }
+.ring .waves { animation: wave 1s ease-in-out infinite; }
+.words { padding: 0 24px; font: 600 clamp(20px, 2.4vw, 30px)/1.25 'Avenir Next', Avenir, 'Segoe UI', system-ui, sans-serif; text-align: center; text-shadow: 0 1px 10px #000, 0 0 3px #000; }
+.gate:hover .ring, .gate:focus-visible .ring { background: rgb(255 196 110 / 0.34); }
+@keyframes rise { from { opacity: 0; } }
+@keyframes ring { to { transform: scale(1.5); opacity: 0; } }
+@keyframes wave { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .ring::before, .ring .waves { animation: none; } }

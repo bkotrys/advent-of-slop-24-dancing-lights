@@ -8,7 +8,7 @@ import { ball, egg, named, noise, rod, sculpt, smax, smin, solid } from './sdf';
 import type { Paint, Sdf, Solid } from './sdf';
 
 type Rgb = [number, number, number];
-export type Who = 'police' | 'grandma' | 'thief' | 'straw' | 'statue';
+export type Who = 'police' | 'cook' | 'grandma' | 'thief' | 'straw' | 'statue';
 const blend = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const times = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
 const mesh = (g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
@@ -168,7 +168,7 @@ const pad = (f: Sdf, min: P3, max: P3, cell: number, c: Rgb): THREE.BufferGeomet
 
 export type Actor = { rig: Rig; person: Person; hands: (l: Grip, r: Grip) => void; extra: Record<string, THREE.Object3D> };
 
-const cloth = (o: Partial<Solid> = {}): THREE.MeshStandardMaterial => solid({ grain: [330, 330, 330], bump: 0.0007, roughness: 0.94, contrast: 0.45, scan: { name: 'linen', size: 0.21, deep: 1 }, ...o });
+const cloth = (o: Partial<Solid> = {}): THREE.MeshStandardMaterial => solid({ grain: [330, 330, 330], bump: 0.0007, roughness: 0.94, contrast: 0.45, scan: { name: 'tweed', size: 0.3, deep: 1.3 }, fuzz: 0.5, ...o });
 const skinny = (): THREE.MeshStandardMaterial => solid({ grain: [260, 220, 260], bump: 0.0005, roughness: 0.46, contrast: 0.3, flesh: 1 });
 const leather = solid({ grain: [120, 120, 120], bump: 0.0007, roughness: 0.36, contrast: 0.5 });
 const shine = (color: number, roughness = 0.25): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, metalness: 1, roughness });
@@ -243,6 +243,26 @@ const grandma = (rig: Rig): Pick<Actor, 'hands' | 'extra'> & { face: (f: number[
   return { hands: hands(rig, skinHands, 1.1), face, extra: { stick } };
 };
 
+const cook = (rig: Rig): Pick<Actor, 'hands' | 'extra'> & { face: (f: number[]) => void } => {
+  const white: Paint = (x, y, z) => { const n = 0.86 + 0.2 * noise(x * 9, y * 7, z * 9), soup = noise(x * 13 + 3, y * 13, z * 13) > 0.66 && z > 0.05 && y < 1.3; return soup ? [0.33 * n, 0.14 * n, 0.045 * n] : [0.52 * n, 0.43 * n, 0.3 * n]; };
+  const coat: Sdf = (x, y, z) => { const a = Math.abs(x); let d = egg(x, y, z, 0, 1.27, 0, 0.165, 0.2, 0.108); d = smin(d, egg(x, y, z, 0, 1.05, 0.03, 0.155, 0.18, 0.135), 0.09); d = smin(d, egg(x, y, z, 0, 0.9, 0, 0.19, 0.16, 0.158), 0.07); d = smin(d, rod(x, y, z, -0.135, 1.38, -0.012, 0.056, 0.135, 1.38, -0.012, 0.056), 0.06); d = smax(d, 0.8 + 0.01 * noise(x * 9, 1, z * 9) - y, 0.012); d += crease(x, y, z, 1); d = smin(d, sleeve(x, y, z, 0.056, 0.05, 0.82), 0.03); d = smin(d, Math.max(Math.abs(Math.hypot(x, (z + 0.012) * 1.05) - 0.066 - (1.5 - y) * 0.2) - 0.008, Math.abs(y - 1.46) - 0.026), 0.012); if (z > 0) d -= 0.004 * step(0.004, 0, Math.max(x - 0.06, y - 1.42)) * step(0.8, 0.82, y); return d - 0.0 * a; };
+  rig.skin(sculpt(coat, [-0.6, 0.76, -0.2], [0.6, 1.52, 0.22], 0.0108, white, 0.05), cloth({ scan: { name: 'linen', size: 0.24, deep: 1 } }));
+  // An apron down to the knee, tied behind.
+  rig.skin(sculpt((x, y, z) => { const w = 0.19 + 0.05 * step(0.95, 0.6, y), shell = Math.abs(coat(x, Math.max(y, 0.86), z) - 0.012 - 0.03 * step(0.9, 0.55, y)) - 0.0045; let d = smax(smax(shell, 0.02 - z, 0.01), Math.abs(x) - w, 0.01); d = smax(d, 0.5 + 0.012 * Math.sin(x * 40) - y, 0.006); d = smax(d, y - 1.02, 0.006); const tie = Math.max(Math.abs(coat(x, y, z) - 0.008) - 0.005, Math.abs(y - 1.01) - 0.014); return Math.min(d + 0.004 * noise(x * 14, y * 9, z * 14), tie); }, [-0.27, 0.47, -0.2], [0.27, 1.05, 0.3], 0.0098, (x, y, z) => { const n = 0.8 + 0.3 * noise(x * 8, y * 6, z * 8), s = noise(x * 9 + 7, y * 9, z * 9) + 0.4 * noise(x * 22, y * 22, z * 22); return s > 1.12 ? [0.24 * n, 0.12 * n, 0.05 * n] : [0.44 * n, 0.37 * n, 0.26 * n]; }, 0.04), cloth({ scan: { name: 'linen', size: 0.3, deep: 1 } }));
+  trousers(rig, cloth(), (x, y, z) => { const n = 0.8 + 0.3 * noise(x * 9, y * 6, z * 9), a = Math.atan2(z, Math.abs(x) - 0.09) * 0.085, c = (Math.floor(a / 0.024) + Math.floor(y / 0.024)) % 2; return c ? [0.5 * n, 0.5 * n, 0.5 * n] : [0.05 * n, 0.07 * n, 0.12 * n]; }, { hip: 0.84, leg: 0.94, end: 0.06 });
+  shoes(rig, 'clog', leather, [0.3, 0.16, 0.07], { high: 0.0, long: 1.12, fat: 1.12 });
+  const o: Face = { wide: 1.0, jaw: 1.0, cheek: 1.5, nose: 1.6, chin: 0.9, ear: 1.15, tone: [0.54, 0.31, 0.215] }, k = 1.3, skin = skinny(), h = headOn(rig, o, k, skin), face = features(rig, o, k, { brow: [0.025, 0.016, 0.012], brows: 1.3, look: gaze('human'), skin }), black: [Rgb, Rgb] = [[0.012, 0.009, 0.008], [0.05, 0.034, 0.026]];
+  // A moustache with its ends in the air.
+  const mo = pad((x, y, z) => { const a = Math.abs(x); return smin(rod(a, y, z, 0.004, -0.035, 0.096, 0.009, 0.04, -0.042, 0.084, 0.0085), rod(a, y, z, 0.04, -0.042, 0.084, 0.0085, 0.078, -0.016, 0.064, 0.0032), 0.008); }, [-0.09, -0.06, 0.05], [0.09, 0.0, 0.112], 0.0036, black[0]); onHead(rig, k, mesh(mo, solid({ grain: [300, 90, 300], bump: 0.001, roughness: 0.7 }))); onHead(rig, k, hairOn('cook-mo', mo, { count: 2400, length: 0.013, width: 0.0008, fall: 0, lie: 0.85, out: 0.25, tuft: 0.4, colors: black }));
+  { const p = h.own.getAttribute('position'), g = h.own.clone(), i: number[] = [], ix = g.index!; for (let q = 0; q < ix.count; q += 3) { const v = ix.getX(q), x = Math.abs(p.getX(v)), y = p.getY(v), z = p.getZ(v); if (y > -0.01 && y < 0.075 && z < 0.02 && x > 0.05 - Math.max(0, -z) && Math.hypot(y - 0.005, z + 0.005) > 0.03) i.push(ix.getX(q), ix.getX(q + 1), ix.getX(q + 2)); } g.setIndex(i); onHead(rig, k, hairOn('cook-hair', g, { count: 5200, length: 0.024, width: 0.0008, fall: 0.6, lie: 0.7, out: 0.4, tuft: 0.4, curl: 0.4, colors: black })); }
+  // The hat: starched below, a cloud above.
+  const hat = sculpt((x, y, z) => { const q = z + 0.015, a = Math.atan2(x, q), r = Math.hypot(x, q), band = Math.max(Math.abs(r - 0.098 - 0.06 * (y - 0.06)) - 0.0035, Math.abs(y - 0.125) - 0.062); let top = egg(x, y, q, 0.012, 0.235, 0, 0.135, 0.075, 0.13); top = smin(top, rod(x, y, q, 0, 0.17, 0, 0.099, 0, 0.21, 0, 0.115), 0.03); top += 0.0065 * Math.sin(a * 17) * step(0.32, 0.2, y) * step(0.02, 0.09, r) + 0.006 * noise(x * 18, y * 18, z * 18); return smin(band, smax(top, 0.165 - y, 0.01), 0.008); }, [-0.16, 0.05, -0.17], [0.17, 0.33, 0.14], 0.0058, (x, y, z) => times([0.56, 0.47, 0.34], 0.88 + 0.2 * noise(x * 12, y * 12, z * 12)), 0.03), cap = mesh(hat, cloth({ scan: { name: 'linen', size: 0.2, deep: 1 } })); cap.rotation.set(-0.1, 0, -0.07); onHead(rig, k, cap);
+  { const scarf = sculpt((x, y, z) => { let d = Math.hypot(Math.hypot(x, (z + 0.005) * 1.02) - 0.078, (y - 1.478) * 0.8) - 0.016; d = smin(d, rod(Math.abs(x), y, z, 0.004, 1.455, 0.088, 0.012, 0.036, 1.405, 0.105, 0.017), 0.01); return d + 0.003 * noise(x * 40, y * 40, z * 40); }, [-0.12, 1.37, -0.12], [0.12, 1.52, 0.14], 0.0058, (x, y, z) => times([0.42, 0.03, 0.025], 0.8 + 0.4 * noise(x * 30, y * 30, z * 30)), 0.02); rig.hold('chest', mesh(scarf, cloth())); }
+  // His instrument.
+  const pan = new THREE.Group(), iron = new THREE.MeshStandardMaterial({ color: 0x17181a, metalness: 0.7, roughness: 0.42 }), dish = mesh(new THREE.LatheGeometry([[0, 0], [0.115, 0], [0.128, 0.006], [0.152, 0.042], [0.158, 0.043], [0.133, -0.001], [0.118, -0.007], [0, -0.007]].map(([a, b]) => new THREE.Vector2(a, b)), 48), iron), grip = mesh(new THREE.CapsuleGeometry(0.0125, 0.2, 6, 14), iron); dish.rotation.x = Math.PI / 2; dish.position.set(0, -0.33, 0); grip.scale.z = 0.55; grip.position.set(0, -0.09, 0); pan.add(dish, grip); { const w = rig.at.get('handR')!; pan.position.copy(w).add(new THREE.Vector3(-0.03, -0.08, 0.028)); pan.rotation.set(-1.35, 0, 0.25); rig.hold('handR', pan); }
+  return { hands: hands(rig, skin, 1.2), face, extra: { pan } };
+};
+
 const thief = (rig: Rig): Pick<Actor, 'hands' | 'extra'> & { face: (f: number[]) => void } => {
   const jersey: Paint = (x, y, z) => { const n = 0.85 + 0.3 * noise(x * 12, y * 12, z * 12), a = Math.abs(x), t = a > 0.2 ? ((a - 0.2) * 0.72 - (y - 1.36) * 0.7) / 0.075 : (1.4 - y) / 0.075; return t - Math.floor(t) < 0.5 ? [0.55 * n, 0.52 * n, 0.45 * n] : [0.02 * n, 0.021 * n, 0.026 * n]; };
   const top: Sdf = (x, y, z) => { let d = egg(x, y, z, 0, 1.26, 0, 0.17, 0.2, 0.108); d = smin(d, egg(x, y, z, 0, 1.04, 0.01, 0.142, 0.16, 0.108), 0.09); d = smin(d, rod(x, y, z, -0.135, 1.378, -0.012, 0.054, 0.135, 1.378, -0.012, 0.054), 0.06); d = smin(d, sleeve(x, y, z, 0.053, 0.043, 0.93), 0.03); d = smin(d, rod(x, y, z, 0, 1.4, -0.015, 0.066, 0, 1.49, -0.012, 0.06), 0.03); return smax(d + crease(x, y, z, 0.9), 0.93 - y, 0.01); };
@@ -305,7 +325,7 @@ const statue = (rig: Rig): Pick<Actor, 'hands' | 'extra'> & { face: (f: number[]
 
 /** Somebody. `size`: how tall next to a grown man. */
 export const actor = (who: Who): Actor => named(who, () => {
-  const rig = human(), made = { police, grandma, thief, straw, statue }[who](rig), size = { police: 1.06, grandma: 0.9, thief: 1.02, straw: 1.02, statue: 1.12 }[who];
+  const rig = human(), made = { police, cook, grandma, thief, straw, statue }[who](rig), size = { police: 1.06, cook: 1.08, grandma: 0.9, thief: 1.02, straw: 1.02, statue: 1.12 }[who];
   rig.root.scale.setScalar(size);
   const person = new Person(rig, size);
   person.face = made.face;

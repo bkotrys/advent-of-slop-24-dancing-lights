@@ -5,7 +5,7 @@ import type { Move, P3 } from './rig';
 
 /** What is going on, as each dancer sees it. */
 export type Scene = { t: number; beat: number; pool: THREE.Vector3; radius: number; hold: number; /** The whole town dances. */ all: number; /** Where you are. */ ship: THREE.Vector3; say: (what: string, at: THREE.Vector3, o?: { vol?: number; rate?: number; delay?: number }) => void; puff: (at: THREE.Vector3, n: number) => void };
-export type Part = 'bass' | 'drums' | 'accordion' | 'brass' | 'banjo' | 'choir' | 'bells' | 'tuba' | 'strings' | 'sheep' | 'claps';
+export type Part = 'bass' | 'drums' | 'accordion' | 'brass' | 'banjo' | 'choir' | 'bells' | 'tuba' | 'strings' | 'sheep' | 'claps' | 'horns' | 'harp' | 'clarinet';
 /** Anything that cannot help itself. */
 export interface Dancer {
   readonly name: string; readonly part: Part; readonly root: THREE.Object3D;
@@ -115,7 +115,14 @@ const sheep: Way = (b, t) => {
   const n = fl(b) % 4, u = fr(b), side = every(b, 4) % 2, k = sin(PI * step(0, 0.92, u)), knee = n === 0 ? k : 0, kick = n === 2 ? k : 0, L: number[] = [0.02, 0.5 * knee + 1.02 * kick, 0.3 * knee + 0.82 * kick, 0.9 - 1.1 * kick, 0.1], R: number[] = [0.02, 0, 0, 0.7, 0.1];
   return { at: [0, 0.1 * Math.abs(sin(PI * b)), 0.45], hip: [0, 0.02, 0], turn: [-1.38 - 0.14 * kick, (side ? -0.2 : 0.2) * knee, 0.05 * sin(PI * b)], chest: [0, 0, 0], head: [1.2 + 0.1 * kick, 0.25 * sin(PI * b * 0.5), 0.12 * sin(PI * b)], lh: [0.93, -0.28, 0.12], rh: [0.93, -0.28, 0.12], lf: side ? L : R, rf: side ? R : L, face: [0.8, 0, 0, 0.35 + 0.5 * kick, 0.6 * sin(t * 2), 0] };
 };
-export const WAYS = { police, grandma, thief, straw, statue, cow, sheep };
+/** Down on his heels, kicking: his grandfather was the best in the regiment. */
+const cook: Way = (b, t) => {
+  const part = every(b, 8) % 3, c = fr(b / 8) * 8, s = sin(PI * b), n = fl(b * 2) % 2, u = fr(b * 2), out = sin(PI * step(0, 0.9, u)), left = n ? out : 0, right = n ? 0 : out, proud: Move = { face: [0.7, 0.35, 0, 0.5 + 0.3 * sin(PI * b * 2), 0.3 * s, 0.2] };
+  if (part < 2) { const low = part === 1 && c > 6 ? step(8, 6.6, c) : 1; return { ...proud, hip: [0, (-0.43 + 0.07 * out) * low, -0.05], turn: [0.05, 0, 0], chest: [-0.05, 0.12 * s, 0], head: [-0.08, 0.25 * s, 0.1 * s], lf: [0.08, 0.10 * left, -0.02 + 0.72 * left, 0.9 * left - 0.2 * (1 - left), 0.35 * (1 - left)], rf: [0.08, 0.10 * right, -0.02 + 0.72 * right, 0.9 * right - 0.2 * (1 - right), 0.35 * (1 - right)], lh: [0.24, -0.4, 0.12], lw: [-0.9, 0, 0], rh: part ? [0.3, 0.5 + 0.12 * abs(s), 0.3] : [-0.12, -0.24, 0.5 + 0.06 * s], rw: part ? [0.3, 0, 0.8 * s] : [-0.6, 0, 0], l: 'fist', r: 'hold' }; }
+  // Then round and round, with the pan in the air.
+  return { ...proud, spin: [0, (c / 8) * PI * 4, 0], hip: [0.05 * s, -0.07 + 0.05 * dip(b), 0], chest: [0.02, 0, 0.1 * s], head: [0, 0, 0.12 * s], lf: [0.08 + 0.08 * Math.max(0, s), 0.16 * Math.max(0, s), 0.05, 0.4 * Math.max(0, s), 0.3], rf: [0.08 + 0.08 * Math.max(0, -s), 0.16 * Math.max(0, -s), 0.05, 0.4 * Math.max(0, -s), 0.3], lh: [0.62, 0.25 + 0.1 * s, 0.1], rh: [0.35, 0.78, 0.12], rw: [0.2, 6 * t, 0], l: 'open', r: 'hold' };
+};
+export const WAYS = { police, cook, grandma, thief, straw, statue, cow, sheep };
 export type Who = keyof typeof WAYS;
 const isBeast = (w: Who): boolean => w === 'cow' || w === 'sheep';
 
@@ -125,6 +132,8 @@ function lerp3(a: P3, b: P3, t: number): P3 { return [lerp(a[0], b[0], t), lerp(
 type Idle = (t: number, look: number, a: Actor) => ReturnType<Way>;
 const breath = (t: number, k = 1): number => 0.012 * sin(t * 1.5) * k;
 const IDLE: Record<Who, Idle> = {
+  // It is late, and the pan is heavy.
+  cook: (t) => { const nod = step(-0.4, 1, sin(t * 0.7)), up = step(0.985, 1, sin(t * 0.7)); return { hip: [0.02 * sin(t * 0.7), -0.012, 0.01], chest: [0.1 + 0.05 * nod + breath(t), 0, 0], head: [0.42 * nod - 0.35 * up, 0.1 * sin(t * 0.3), 0.12 * nod], lh: [0.16, -0.66, 0.1], rh: [0.13, -0.68, 0.12], rw: [-0.3, 0, 0], lf: [0.05, 0, 0.02, 0, 0.4], rf: [0.06, 0, -0.02, 0, 0.35], face: [0.1 - 0.3 * nod, 0, 0.75 * nod * (1 - up), 0.08, 0, -0.4], l: 'open', r: 'hold' }; },
   // On his heels and on his toes, hands behind him: all is quiet.
   police: (t, look) => { const r = step(-0.2, 1, sin(t * 1.1)); return { hip: [0, 0.02 * r, 0.03 * r], chest: [-0.08 + breath(t), 0, 0], head: [0.04, 0.5 * sin(t * 0.37) * (1 - look), 0], lh: [0.02, -0.72, -0.42], rh: [0.02, -0.7, -0.42], lf: [0.05, 0, 0, 0.35 * r, 0.4], rf: [0.05, 0, 0, 0.35 * r, 0.4], face: [0.1, 0.25, 0.12, 0, 0.6 * sin(t * 0.37), 0], l: 'fist', r: 'fist' }; },
   // Asleep on her feet, more or less.
@@ -228,6 +237,6 @@ export class Townsman implements Dancer {
     }
     this.spot.copy(here);
   }
-  private get voice(): number { return { police: 0.82, grandma: 1.35, thief: 1.05, straw: 1.18, statue: 0.62, cow: 0.5, sheep: 1.5 }[this.name]; }
+  private get voice(): number { return { police: 0.82, cook: 0.95, grandma: 1.35, thief: 1.05, straw: 1.18, statue: 0.62, cow: 0.5, sheep: 1.5 }[this.name]; }
   private look(s: Scene, here: THREE.Vector3): { near: number; x: number } { const dx = s.pool.x - here.x, d = Math.hypot(dx, s.pool.z - here.z); return { near: step(5.5, 2.6, d), x: clamp(dx * 0.5, -1, 1) }; }
 }

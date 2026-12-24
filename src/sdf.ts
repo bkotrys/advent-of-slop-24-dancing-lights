@@ -254,6 +254,8 @@ export type Solid = {
   scan?: { name: string; size: number; deep: number }; crack?: number;
   /** How far light goes into it, as into skin: 0 to 1. */
   flesh?: number;
+  /** Fine hairs that catch the light at the edges, as on wool. */
+  fuzz?: number;
   /** Stands still in the world, so that rain and dirt have marked it from the ground up. */
   still?: boolean;
 };
@@ -278,7 +280,7 @@ export const solid = (o: Solid): THREE.MeshStandardMaterial => {
         ${cover ? `vec3 tw = pow(abs(normalize(vUp)), vec3(6.)); tw /= tw.x + tw.y + tw.z;
           vec3 ta = (vAt + .012 * vec3(gn(vAt * 9.), gn(vAt * 9. + 5.), gn(vAt * 9. + 11.))) * ${k};
           vec3 scanned = tw.x * texture2D(tScan, ta.zy).rgb + tw.y * texture2D(tScan, ta.xz).rgb + tw.z * texture2D(tScan, ta.xy).rgb;
-          diffuseColor.rgb *= clamp(pow(scanned / .42, vec3(1.7)), .12, 2.4);` : ''}
+          ${o.scan!.name === 'tweed' ? 'diffuseColor.rgb *= clamp(pow(scanned / vec3(.156, .144, .133), vec3(1.25)), .1, 2.6);' : 'diffuseColor.rgb *= clamp(pow(scanned / .42, vec3(1.7)), .12, 2.4);'}` : ''}
         ${o.still ? `{ float low = exp(-max(0., vAt.y) * 2.2), run = gn(vec3(vAt.x * 5., vAt.y * .5, vAt.z * 5.)) * .6 + gn(vec3(vAt.x * 17., vAt.y * .9, vAt.z * 17.)) * .4;
           diffuseColor.rgb *= mix(1., .42, clamp(low * (.5 + run), 0., 1.)) * (.72 + .4 * smoothstep(.25, .65, run)); }` : ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -291,7 +293,12 @@ export const solid = (o: Solid): THREE.MeshStandardMaterial => {
           vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1);
           vec2 dh = vec2(dFdx(gs), dFdy(gs)) * ${o.bump.toFixed(5)};
+          ${cover && !o.still ? `{ vec2 nx = texture2D(tThread, ta.zy).xy * 2. - 1., ny = texture2D(tThread, ta.xz).xy * 2. - 1., nz = texture2D(tThread, ta.xy).xy * 2. - 1.;
+            vec3 slope = -(tw.x * vec3(0., nx.y, nx.x) + tw.y * vec3(ny.x, 0., ny.y) + tw.z * vec3(nz.x, nz.y, 0.));
+            dh += vec2(dot(slope, dFdx(vAt)), dot(slope, dFdy(vAt))) * ${o.scan!.deep.toFixed(3)}; }` : ''}
           normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2)); }`);
+    if (o.fuzz) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `{ float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.6); outgoingLight += (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + .03 * dot(reflectedLight.directDiffuse, vec3(1.))) * edge * ${(o.fuzz * 3).toFixed(2)}; }
+#include <opaque_fragment>`);
     // Light goes in, and comes out red a little way past the edge of the shade.
     if (o.flesh) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 diffuseBRDF = BRDF_Lambert( material.diffuseContribution );',
       `vec3 diffuseBRDF = BRDF_Lambert( material.diffuseContribution );

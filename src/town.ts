@@ -2,11 +2,15 @@ import * as THREE from 'three';
 import { FIELD } from './ground';
 import { Kit } from './kit';
 import type { Rgb } from './kit';
-import { plenty, strands } from './hair';
-import { air, noise, solid } from './sdf';
+import { bend, clad, cloudy, prop } from './clad';
+import { plenty } from './hair';
+import { crowd, fir, forest, look, oak, plants } from './nature';
+import type { Spot } from './nature';
+import { air, noise, scans, solid } from './sdf';
+import { quarter } from './quarter';
+import tilesOf from './tiles.json';
 
 const some = (a: number): number => (Math.random() * 2 - 1) * a;
-const pick = <T>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!;
 
 /** The beat, the light on the ground and the party, as the shaders see them. */
 export const party = { uBeat: { value: 0 }, uParty: { value: 0 }, uPool: { value: new THREE.Vector4(0, 0, 0, 0) } };
@@ -83,25 +87,31 @@ export class Panes {
   }
 }
 
-const PLASTER = { ochre: [0.5, 0.31, 0.13], rose: [0.46, 0.23, 0.17], slate: [0.24, 0.32, 0.37], cream: [0.55, 0.47, 0.34], sage: [0.27, 0.33, 0.22], white: [0.6, 0.57, 0.5] } satisfies Record<string, Rgb>;
-const WOOD: Rgb = [0.13, 0.075, 0.04], STONE: Rgb = [0.27, 0.25, 0.225], IRON: Rgb = [0.05, 0.052, 0.056];
+export const PLASTER = { ochre: [0.5, 0.31, 0.13], rose: [0.46, 0.23, 0.17], slate: [0.24, 0.32, 0.37], cream: [0.55, 0.47, 0.34], sage: [0.27, 0.33, 0.22], white: [0.6, 0.57, 0.5] } satisfies Record<string, Rgb>;
+export const WOOD: Rgb = [0.13, 0.075, 0.04], STONE: Rgb = [0.27, 0.25, 0.225], IRON: Rgb = [0.05, 0.052, 0.056];
 
-export type Town = { root: THREE.Group; panes: Panes; lamps: THREE.PointLight[]; quiet: THREE.Object3D[]; /** Smoke comes out here. */ chimneys: THREE.Vector3[] };
+export type Lamp = { x: number; y: number; z: number; color: number; power: number; reach: number; /** Neon and bulbs keep the beat. */ beat?: number };
+export type Town = { root: THREE.Group; panes: Panes; lamps: Lamp[]; /** The sails of the mill. */ sails: THREE.Object3D; quiet: THREE.Object3D[]; /** Smoke comes out here. */ chimneys: THREE.Vector3[] };
 
-export const town = (strong: boolean): Town => {
+export const town = (strong: boolean, renderer: THREE.WebGLRenderer): Town => {
   const root = new THREE.Group(), kit = new Kit(), panes = new Panes(), chimneys: THREE.Vector3[] = [], quiet: THREE.Object3D[] = [];
   const surfaces: Record<string, THREE.Material> = {
-    plaster: solid({ grain: [3, 2.2, 3], bump: 0.006, roughness: 0.93, contrast: 0.5, scan: { name: 'plaster', size: 2.1, deep: 0.8 }, still: true }),
-    wood: solid({ grain: [70, 9, 70], bump: 0.002, roughness: 0.74, contrast: 0.7, scan: { name: 'planks', size: 1.5, deep: 0.7 }, still: true }),
-    paint: solid({ grain: [120, 22, 120], bump: 0.0012, roughness: 0.52, contrast: 0.4, still: true }),
-    stone: solid({ grain: [16, 16, 16], bump: 0.006, roughness: 0.86, contrast: 0.75, crack: 0.6, still: true }),
-    iron: solid({ grain: [90, 90, 90], bump: 0.0008, roughness: 0.46, contrast: 0.5, metal: 0.75 }),
-    brass: solid({ grain: [150, 150, 150], bump: 0.0004, roughness: 0.3, contrast: 0.4, metal: 1 }),
-    brick: solid({ grain: [26, 26, 26], bump: 0.004, roughness: 0.92, contrast: 0.7, still: true }),
+    plaster: clad({ scan: 'smooth', size: 2, deep: 1.5, contrast: 1.3, own: 0.2, broken: true }),
+    brick: clad({ scan: 'brick', size: 2.2, deep: 1.7, contrast: 0.95, own: 0.95 }),
+    redbrick: clad({ scan: 'redbrick', size: 1, deep: 1.4, contrast: 1.1, own: 0.9 }),
+    rubble: clad({ scan: 'rubble', size: 2.1, deep: 1.7, contrast: 0.72, own: 0.9, rain: 0.9 }),
+    wood: clad({ scan: 'boards', size: 1.8, deep: 1.5, contrast: 1.35, own: 0.45, rain: 0.35 }),
+    paint: clad({ scan: 'boards', size: 1.2, deep: 0.8, rough: 0.62, contrast: 0.6, own: 0, rain: 0.35 }),
+    stone: clad({ scan: 'smooth', size: 1.3, deep: 2.4, contrast: 1.9, own: 0.35, rain: 0.85 }),
+    dressed: clad({ scan: 'smooth', size: 1.1, deep: 2.2, contrast: 2.4, own: 0.5, rain: 0.9 }),
+    iron: clad({ scan: 'iron', size: 0.6, deep: 0.9, rough: 0.95, contrast: 0.8, own: 0.1, metal: 0.6, rain: 0.3 }),
+    brass: clad({ scan: 'iron', size: 0.4, deep: 0.5, rough: 0.7, contrast: 0.6, own: 0, metal: 1, rain: 0 }),
+    sheet: clad({ scan: 'sheet', size: 2.7, deep: 1.6, rough: 0.9, contrast: 1.2, own: 0.3, metal: 0.35, rain: 0.5 }),
+    limb: clad({ scan: 'limb', size: 0.9, deep: 1.8, contrast: 1.2, own: 0.6, rain: 0.4 }),
   };
 
   // ---- Houses ----
-  const tiles: { at: THREE.Matrix4; color: THREE.Color }[] = [];
+  const tiles: { at: THREE.Matrix4; color: THREE.Color }[] = [], lamps: Lamp[] = [], wall: Record<'lantern' | 'barrel' | 'pot' | 'bench' | 'bush' | 'flower', Spot[]> = { lantern: [], barrel: [], pot: [], bench: [], bush: [], flower: [] };
   type Hole = [number, number, number, number];
   const windowAt = (x: number, y: number, z: number, w: number, h: number, o: { lit?: number; shutters?: Rgb; box?: boolean; who?: boolean; cross?: boolean; frame?: Rgb } = {}): Hole => {
     const f = o.frame ?? [0.5, 0.47, 0.4], q = z - 0.15, cx = x + w / 2, cy = y + h / 2;
@@ -118,11 +128,10 @@ export const town = (strong: boolean): Town => {
     }
     if (o.box) {
       kit.box('wood', cx, y - 0.0, z + 0.17, w * 0.94, 0.17, 0.18, [0.22, 0.12, 0.06]);
-      flowers.push([cx, y + 0.09, z + 0.17, w * 0.45]);
+      for (let k = 0; k < 5; k++) wall.flower.push({ x: cx + (k - 2) * w * 0.19, y: y + 0.08, z: z + 0.18 + some(0.02), s: 1.15 + Math.random() * 0.5, lean: 0.25 });
     }
     return [x, y, w, h];
   };
-  const flowers: [number, number, number, number][] = [];
   const doorAt = (x: number, z: number, w: number, h: number, color: Rgb): Hole => {
     const q = z - 0.13, cx = x + w / 2;
     for (let k = 0; k < 5; k++) kit.box('paint', x + (w / 5) * (k + 0.5), h / 2 + 0.12, q, w / 5 - 0.006, h - 0.02, 0.05, color, { b: 0.009 });
@@ -134,20 +143,23 @@ export const town = (strong: boolean): Town => {
     return [x, 0.12, w, h];
   };
   /** A pitched roof, laid tile by tile, that looks to the street. */
-  const roof = (x: number, z: number, w: number, y: number, rise: number, deep: number, tint: Rgb): void => {
+  const roof = (x: number, z: number, w: number, y: number, rise: number, deep: number, tint: Rgb, tin = false): void => {
     const run = deep / 2 + 0.38, slope = Math.hypot(run, rise), a = Math.atan2(rise, run), tw = 0.215, th = 0.3;
     kit.box('wood', x + w / 2, y + rise / 2 - 0.05, z + 0.38 - run / 2, w + 0.3, 0.05, slope, WOOD, { rx: a });
     kit.box('wood', x + w / 2, y + rise / 2 - 0.05, z + 0.38 - run * 1.5, w + 0.3, 0.05, slope, WOOD, { rx: -a });
+    // The boards that close it at both ends.
+    for (const s of [0, 1]) for (const q of [-1, 1]) kit.box('wood', x + (s ? w + 0.13 : -0.13), y + rise / 2 - 0.02, z + 0.38 - run * (q > 0 ? 0.5 : 1.5), 0.045, 0.2, slope, WOOD, { rx: a * q, b: 0.01 });
+    if (tin) { kit.box('sheet', x + w / 2, y + rise / 2 + 0.03, z + 0.38 - run / 2, w + 0.44, 0.03, slope + 0.1, tint, { rx: a }); return; }
     const cols = Math.round((w + 0.34) / tw), rows = Math.ceil(slope / (th * 0.78));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const u = (r * th * 0.78 + 0.1) / slope;
       if (u > 1) continue;
       const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(a + 0.06 + some(0.02), some(0.035), some(0.02)));
       m.setPosition(x - 0.17 + (c + 0.5) * tw + some(0.006), y - 0.02 + rise * u + 0.012 + some(0.004), z + 0.38 - run * u);
-      const shade = 0.62 + Math.random() * 0.6, moss = Math.max(0, noise(c * 0.35 + x, r * 0.35, 3)) * 0.9;
-      tiles.push({ at: m, color: new THREE.Color(tint[0] * shade * (1 - moss * 0.7), tint[1] * shade * (1 - moss * 0.15), tint[2] * shade * (1 - moss * 0.4)) });
+      const shade = 0.72 + Math.random() * 0.45, moss = Math.max(0, noise(c * 0.35 + x, r * 0.35, 3)) * 0.75;
+      tiles.push({ at: m.premultiply(kit.place), color: new THREE.Color(tint[0] * shade * (1 - moss * 0.7), tint[1] * shade * (1 - moss * 0.15), tint[2] * shade * (1 - moss * 0.4)) });
     }
-    for (let c = 0; c < (w + 0.3) / 0.33; c++) kit.bar('brick', [x - 0.15 + c * 0.33, y + rise + 0.015 + some(0.006), z + 0.38 - run], [x + 0.2 + c * 0.33, y + rise + 0.03, z + 0.38 - run], 0.1, [tint[0] * 0.8, tint[1] * 0.8, tint[2] * 0.8], 0.09);
+    for (let c = 0; c < (w + 0.3) / 0.33; c++) kit.bar('stone', [x - 0.15 + c * 0.33, y + rise + 0.015 + some(0.006), z + 0.38 - run], [x + 0.2 + c * 0.33, y + rise + 0.03, z + 0.38 - run], 0.1, [tint[0] * 0.42, tint[1] * 0.26, tint[2] * 0.2], 0.09);
     // Eaves, rafters, a gutter and its pipe.
     for (let k = 0; k < w / 0.55; k++) kit.box('wood', x + 0.2 + k * 0.55, y - 0.1, z + 0.17, 0.07, 0.1, 0.42, WOOD, { rx: a });
     const gutter = new THREE.CylinderGeometry(0.075, 0.075, w + 0.3, 12, 1, true, 0, Math.PI);
@@ -158,26 +170,23 @@ export const town = (strong: boolean): Town => {
     for (let k = 1; k < y - 0.6; k += 1.4) kit.box('iron', x + w - 0.14, k, z + 0.05, 0.13, 0.03, 0.1, IRON);
   };
   const chimney = (x: number, y: number, z: number, h: number): void => {
-    for (let r = 0; r < h / 0.082; r++) for (let k = 0; k < 3; k++) for (const s of [0, 1]) {
-      const c = 0.7 + Math.random() * 0.6, o = (r % 2 ? 0.06 : -0.06);
-      kit.box('brick', x - 0.24 + k * 0.24 + o * 0.5, y + r * 0.082, z + (s ? 0.2 : -0.2), 0.228, 0.071, 0.11, [0.3 * c, 0.115 * c, 0.07 * c], { b: 0.007 });
-      if (k < 2) kit.box('brick', x + (s ? 0.33 : -0.33), y + r * 0.082, z - 0.12 + k * 0.24, 0.11, 0.071, 0.2, [0.28 * c, 0.11 * c, 0.07 * c], { b: 0.007 });
-    }
+    kit.box('redbrick', x, y + h / 2, z, 0.78, h, 0.54, [0.5, 0.36, 0.3], { b: 0.012 }); kit.box('redbrick', x, y + h - 0.12, z, 0.86, 0.12, 0.62, [0.5, 0.36, 0.3], { b: 0.01 });
     kit.box('stone', x, y + h + 0.03, z, 0.92, 0.09, 0.68, STONE);
-    for (const s of [-1, 1]) kit.turned('brick', x + s * 0.2, y + h + 0.07, z, [[0.1, 0], [0.12, 0.03], [0.095, 0.08], [0.085, 0.36], [0.11, 0.39], [0.105, 0.42], [0.08, 0.42], [0.075, 0.2]], [0.36, 0.17, 0.1], 14);
+    for (const s of [-1, 1]) kit.turned('stone', x + s * 0.2, y + h + 0.07, z, [[0.1, 0], [0.12, 0.03], [0.095, 0.08], [0.085, 0.36], [0.11, 0.39], [0.105, 0.42], [0.08, 0.42], [0.075, 0.2]], [0.36, 0.17, 0.1], 14);
     chimneys.push(new THREE.Vector3(x, y + h + 0.5, z));
   };
-  const house = (x: number, z: number, w: number, h: number, o: { color: Rgb; holes: Hole[]; rise: number; deep?: number; tint?: Rgb }): void => {
-    const deep = o.deep ?? 6;
-    kit.wall('plaster', x, 0, z, w, h, o.holes, o.color);
+  const house = (x: number, z: number, w: number, h: number, o: { color: Rgb; holes: Hole[]; rise: number; deep?: number; tint?: Rgb; skin?: string }): void => {
+    const deep = o.deep ?? 6, skin = o.skin ?? 'plaster';
+    kit.wall(skin, x, 0, z, w, h, o.holes, o.color);
     // The sides, up to the ridge.
     for (const s of [0, 1]) {
       const sx = x + s * w, n: Rgb = [s ? 1 : -1, 0, 0], p = [[sx, 0, z], [sx, 0, z - deep], [sx, h, z - deep], [sx, h + o.rise * (deep / (deep + 0.76)), z - deep / 2], [sx, h, z]].flat();
-      kit.add('plaster', p, Array.from({ length: 5 }, () => n).flat(), s ? [0, 1, 2, 0, 2, 3, 0, 3, 4] : [0, 2, 1, 0, 3, 2, 0, 4, 3], o.color);
+      kit.add(skin, p, Array.from({ length: 5 }, () => n).flat(), s ? [0, 1, 2, 0, 2, 3, 0, 3, 4] : [0, 2, 1, 0, 3, 2, 0, 4, 3], o.color);
     }
     // A plinth of rough stones.
-    for (let k = 0, at = x; at < x + w - 0.05; k++) { const l = Math.min(0.32 + Math.random() * 0.34, x + w - at); const mid = at + l / 2; if (!o.holes.some((q) => q[1] < 0.3 && mid > q[0] - l / 2 - 0.14 && mid < q[0] + q[2] + l / 2 + 0.14)) for (const r of [0, 1]) kit.box('stone', mid + (r ? some(0.05) : 0), 0.26 + r * 0.24, z + 0.02, l - 0.012, 0.228, 0.12 + some(0.02), STONE, { b: 0.03 }); at += l; }
-    roof(x, z, w, h, o.rise, deep, o.tint ?? [0.34, 0.125, 0.065]);
+    const foot = o.holes.filter((q) => q[1] < 0.72).map((q): Hole => [q[0] - 0.17, 0, q[2] + 0.34, 0.7]); kit.wall('rubble', x - 0.05, 0, z + 0.07, w + 0.1, 0.7, foot, [0.36, 0.33, 0.3], 0.1);
+    for (let k = 0; k < Math.round(w / 0.62); k++) { const l = w / Math.round(w / 0.62), mid = x + (k + 0.5) * l; if (!foot.some((q) => mid > q[0] - l / 2 && mid < q[0] + q[2] + l / 2)) kit.box('stone', mid, 0.73, z + 0.05, l - 0.008, 0.075, 0.17, STONE, { b: 0.016, rx: 0.1 }); }
+    roof(x, z, w, h, o.rise, deep, o.tint ?? [1, 0.92, 0.86]);
   };
   const timber = (x: number, y: number, z: number, w: number, h: number, posts: number[]): void => {
     for (const p of [0, ...posts, w]) kit.box('wood', x + Math.min(w - 0.08, Math.max(0.08, p)), y + h / 2, z + 0.03, 0.16, h, 0.1, WOOD, { rz: some(0.006), b: 0.02 });
@@ -185,16 +194,13 @@ export const town = (strong: boolean): Town => {
   };
   const brace = (a: [number, number], b: [number, number], z: number): void => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]); kit.box('wood', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z + 0.022, l, 0.13, 0.08, WOOD, { rz: Math.atan2(b[1] - a[1], b[0] - a[0]), b: 0.018 }); };
   const lantern = (x: number, y: number, z: number): void => {
-    kit.bar('iron', [x, y + 0.2, z - 0.24], [x, y + 0.3, z], 0.012, IRON); kit.bar('iron', [x, y + 0.3, z], [x, y + 0.16, z], 0.008, IRON);
-    kit.turned('iron', x, y, z, [[0.0, 0.17], [0.03, 0.16], [0.1, 0.09], [0.085, 0.085]], IRON, 6); kit.turned('iron', x, y, z, [[0.0, -0.13], [0.06, -0.125], [0.062, -0.1], [0, -0.1]], IRON, 6);
-    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; kit.bar('iron', [x + Math.cos(a) * 0.06, y - 0.11, z + Math.sin(a) * 0.06], [x + Math.cos(a) * 0.082, y + 0.09, z + Math.sin(a) * 0.082], 0.005, IRON, 0.005, 5); }
-    glows.push([x, y - 0.02, z, 0.034]);
+    wall.lantern.push({ x, y: y - 0.42, z: z - 0.25, s: 0.62, ry: 0 }); glows.push([x, y, z + 0.13, 0.03]); lamps.push({ x, y, z: z + 0.32, color: 0xffa050, power: 4, reach: 6.5 });
   };
   const glows: [number, number, number, number][] = [];
 
   const blue: Rgb = [0.05, 0.14, 0.2], green: Rgb = [0.06, 0.16, 0.09], red: Rgb = [0.27, 0.035, 0.03];
   // Grandma's cottage.
-  { const z = -4.9, x = -10.7; house(x, z, 6.2, 2.72, { color: PLASTER.white, rise: 2.7, deep: 5, tint: [0.2, 0.13, 0.09], holes: [windowAt(x + 0.95, 1.02, z, 1.05, 1.02, { lit: 0.85, shutters: green, box: true }), doorAt(x + 2.75, z, 0.94, 2.02, [0.1, 0.2, 0.22]), windowAt(x + 4.4, 1.02, z, 1.05, 1.02, { lit: 0, shutters: green, box: true, who: true })] });
+  { const z = -4.9, x = -10.7; house(x, z, 6.2, 2.72, { color: PLASTER.white, rise: 2.7, deep: 5, tint: [0.62, 0.66, 0.55], holes: [windowAt(x + 0.95, 1.02, z, 1.05, 1.02, { lit: 0.85, shutters: green, box: true }), doorAt(x + 2.75, z, 0.94, 2.02, [0.1, 0.2, 0.22]), windowAt(x + 4.4, 1.02, z, 1.05, 1.02, { lit: 0, shutters: green, box: true, who: true })] });
     chimney(x + 1.3, 4.2, z - 1.7, 1.5); lantern(x + 2.45, 2.05, z + 0.26); }
   // The baker's, timber-framed.
   { const z = -7.2, x = -4.0; house(x, z, 5.5, 5.3, { color: PLASTER.cream, rise: 2.7, holes: [
@@ -236,32 +242,35 @@ export const town = (strong: boolean): Town => {
     for (let k = 0.5; k < 13; k++) { const p = foot.clone().lerp(top, k / 13); kit.bar('wood', [p.x - 0.19, p.y, p.z], [p.x + 0.19, p.y, p.z], 0.016, [0.45, 0.3, 0.15]); } }
   { const z = -7.0, x = 19.8; house(x, z, 6.4, 4.7, { color: PLASTER.ochre, rise: 2.6, holes: [windowAt(x + 0.8, 1, z, 1, 1.3, { lit: 0.7, shutters: green }), doorAt(x + 2.7, z, 0.95, 2.05, green), windowAt(x + 4.6, 1, z, 1, 1.3, { lit: 0, shutters: green }), windowAt(x + 0.8, 3.1, z, 1, 1.1, { lit: 0, box: true, who: true }), windowAt(x + 4.6, 3.1, z, 1, 1.1, { lit: 0.6, box: true })] }); }
   // Behind them: more roofs, and the church with its clock.
-  for (const [x, z, w, h, c] of [[-9, -15, 6, 3.6, PLASTER.ochre], [-2.6, -17, 5, 5.4, PLASTER.rose], [9.4, -16.5, 6.5, 6, PLASTER.cream], [18, -17, 7, 5.6, PLASTER.slate], [25, -14, 6, 5, PLASTER.white]] as [number, number, number, number, Rgb][])
+  for (const [x, z, w, h, c] of [[-9, -15, 6, 3.6, PLASTER.ochre], [-2.6, -17, 5, 5.4, PLASTER.rose], [9.4, -16.5, 6.5, 6, PLASTER.cream], [18, -17, 7, 5.6, PLASTER.slate]] as [number, number, number, number, Rgb][])
     house(x, z, w, h, { color: c, rise: 2.8, holes: [windowAt(x + w * 0.2, h - 1.6, z, 0.9, 1.1, { lit: Math.random() < 0.5 ? 0.8 : 0 }), windowAt(x + w * 0.64, h - 1.6, z, 0.9, 1.1, { lit: Math.random() < 0.4 ? 0.7 : 0 })] });
   { const x = 4.4, z = -25, w = 3.9; kit.wall('plaster', x, 0, z, w, 13.2, [[x + 1.35, 8.2, 1.2, 1.9]], PLASTER.white); for (const s of [0, 1]) kit.box('plaster', x + s * w, 6.6, z - 2, 0.3, 13.2, 4, PLASTER.white);
     for (const y of [7.4, 13.2]) kit.box('stone', x + w / 2, y, z + 0.02, w + 0.5, 0.28, 0.4, STONE);
     kit.turned('paint', x + w / 2, 13.2, z - 1.9, [[2.7, 0], [2.4, 0.5], [2.35, 1.1], [1.7, 1.8], [0.8, 2.3], [0.62, 2.9], [0.66, 3.4], [0.3, 3.9], [0.05, 6.2]], [0.1, 0.17, 0.14], 8);
     kit.turned('brass', x + w / 2, 19.4, z - 1.9, [[0, 0], [0.13, 0.06], [0.16, 0.16], [0.13, 0.26], [0, 0.32]], [0.6, 0.42, 0.14]); }
 
+  quarter({ kit, root, roof, house, windowAt, doorAt, timber, brace, chimney, lantern, panes, lamps, glows, barrel: wall.barrel, bush: wall.bush });
+
   // ---- The street ----
   // A kerb and the pavement behind it.
-  for (let x = FIELD + 0.9; x < 27; x += 0.92) kit.box('stone', x + 0.45, 0.055, -5.15, 0.905, 0.15, 0.2, [0.3, 0.285, 0.265], { b: 0.022 });
-  for (let x = FIELD + 0.9; x < 27; x += 0.62) for (let k = 0; k < 4; k++) if (!(x < -4.4 && k > -1)) kit.box('stone', x + 0.31 + (k % 2) * 0.2, 0.052 + some(0.004), -5.52 - k * 0.55, 0.608, 0.13, 0.54, [0.2, 0.19, 0.18], { b: 0.012 });
+  for (let x = FIELD + 0.9; x < 45; x += 0.92) if (x < 26.1 || x > 30.4) kit.box('stone', x + 0.45, 0.055, -5.15, 0.905, 0.15, 0.2, [0.3, 0.285, 0.265], { b: 0.022 });
+  for (let x = FIELD + 0.9; x < 45; x += 0.62) if (x < 26.1 || x > 30.4) for (let k = 0; k < 4; k++) if (!(x < -4.4 && k > -1)) kit.box('stone', x + 0.31 + (k % 2) * 0.2, 0.052 + some(0.004), -5.52 - k * 0.55, 0.608, 0.13, 0.54, [0.2, 0.19, 0.18], { b: 0.012 });
   // The plinth of the monument, with steps.
-  for (const [w, y, h] of [[2.9, 0.1, 0.22], [2.3, 0.31, 0.22]] as const) kit.box('stone', 0.2, y, -2.75, w, h, w * 0.86, STONE, { b: 0.03 });
-  kit.box('stone', 0.2, 0.86, -2.75, 1.34, 0.9, 1.12, [0.33, 0.31, 0.28], { b: 0.025 }); kit.box('stone', 0.2, 0.47, -2.75, 1.56, 0.14, 1.34, STONE, { b: 0.04 }); kit.box('stone', 0.2, 1.36, -2.75, 1.6, 0.14, 1.36, STONE, { b: 0.04 });
+  for (const [w, y, h] of [[2.9, 0.1, 0.22], [2.3, 0.31, 0.22]] as const) kit.box('dressed', 0.2, y, -2.75, w, h, w * 0.86, STONE, { b: 0.03 });
+  kit.box('dressed', 0.2, 0.86, -2.75, 1.34, 0.9, 1.12, [0.33, 0.31, 0.28], { b: 0.025 }); kit.box('dressed', 0.2, 0.47, -2.75, 1.56, 0.14, 1.34, STONE, { b: 0.04 }); kit.box('dressed', 0.2, 1.36, -2.75, 1.6, 0.14, 1.36, STONE, { b: 0.04 });
   kit.box('brass', 0.2, 0.88, -2.178, 0.72, 0.4, 0.03, [0.34, 0.23, 0.09]);
   for (let k = 0; k < 4; k++) kit.box('brass', 0.2, 1.0 - k * 0.075, -2.16, 0.52 - (k === 3 ? 0.26 : 0), 0.022, 0.01, [0.6, 0.44, 0.18], { b: 0.002 });
   for (const [a, b] of [[-1, 1], [1, 1]] as const) { const px = 0.2 + a * 1.75, pz = -2.75 + b * 1.45; kit.turned('iron', px, 0, pz, [[0.11, 0], [0.1, 0.08], [0.055, 0.14], [0.048, 0.62], [0.075, 0.67], [0.07, 0.74], [0, 0.79]], IRON, 14); }
   { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => { const u = i / 8; return new THREE.Vector3(-1.55 + u * 3.5, 0.62 - 0.24 * Math.sin(Math.PI * u), -1.3); })), 40, 0.017, 6); kit.shape('iron', g, IRON); }
   // A bench, a barrel, flower tubs, a post box, a drain.
-  { const x = -2.6, z = -4.2; for (const s of [-1, 1]) { kit.box('iron', x + s * 0.62, 0.22, z, 0.05, 0.44, 0.42, IRON); kit.box('iron', x + s * 0.62, 0.62, z - 0.24, 0.05, 0.5, 0.05, IRON, { rx: -0.16 }); } for (let k = 0; k < 4; k++) kit.box('wood', x, 0.46, z - 0.17 + k * 0.115, 1.62, 0.036, 0.1, [0.3, 0.17, 0.08]); for (let k = 0; k < 3; k++) kit.box('wood', x, 0.6 + k * 0.125, z - 0.225 - k * 0.02, 1.62, 0.1, 0.034, [0.3, 0.17, 0.08], { rx: -0.16 }); }
-  for (const [x, z] of [[4.9, -6.7], [12.75, -5.75], [-4.3, -6.6]] as const) { kit.turned('wood', x, 0.1, z, [[0, 0], [0.24, 0], [0.31, 0.24], [0.27, 0.5], [0.25, 0.5], [0.25, 0.44], [0, 0.44]], [0.27, 0.15, 0.07], 18); for (const y of [0.18, 0.44]) kit.turned('iron', x, y, z, [[0.285 + (y < 0.3 ? 0.015 : 0.008), 0], [0.29 + (y < 0.3 ? 0.02 : 0.004), 0.045]], IRON, 18); flowers.push([x, 0.58, z, 0.2]); }
+  wall.bench.push({ x: -2.6, z: -4.35, ry: 0, s: 1.12 }, { x: 23.4, z: -5.6, ry: 0, s: 1.12 }, { x: 31.0, z: -4.0, ry: 0.5, s: 1.12 });
+  for (const [x, z] of [[4.9, -6.7], [12.75, -5.75], [-4.3, -6.6], [30.9, -6.7], [37.35, -6.8], [44.2, -6.4]] as const) { wall.pot.push({ x, y: 0.1, z, s: 2.3 }); wall.bush.push({ x, y: 0.5, z, s: 0.42 + Math.random() * 0.12 }); for (let k = 0; k < 3; k++) wall.flower.push({ x: x + Math.cos(k * 2.1) * 0.14, y: 0.54, z: z + 0.05 + Math.sin(k * 2.1) * 0.14, s: 1.3, lean: 0.3 }); }
+  for (const [x, z, y] of [[2.05, -6.95, 0.1], [2.75, -6.85, 0.1], [26.0, -6.2, 0.1], [43.6, -6.7, 0.1], [43.0, -6.85, 0.1], [43.3, -6.8, 0.94]] as const) wall.barrel.push({ x, y, z, s: 0.92 });
   { const x = 12.0, z = -4.95; kit.turned('paint', x, 0.1, z, [[0.2, 0], [0.21, 0.08], [0.17, 0.1], [0.17, 1.12], [0.21, 1.15], [0.215, 1.21], [0.18, 1.29], [0.08, 1.36], [0, 1.37]], red, 26); kit.box('iron', x, 1.08, z + 0.165, 0.2, 0.026, 0.03, [0.01, 0.01, 0.01]); }
   { const g = new THREE.CylinderGeometry(0.34, 0.34, 0.03, 28); kit.shape('iron', g, IRON, new THREE.Matrix4().makeTranslation(3.4, 0.006, 0.4)); for (let k = -3; k <= 3; k++) kit.box('iron', 3.4 + k * 0.085, 0.024, 0.4, 0.03, 0.012, 2 * Math.sqrt(0.09 - (k * 0.085) ** 2), IRON); }
   // Bunting left from some summer feast, on wires across the square.
   const flags: [THREE.Vector3, number][] = [];
-  for (const [a, b, sag] of [[[-4.6, 5.0, -6.9], [1.6, 5.7, -7.3], 0.7], [[1.7, 5.7, -7.3], [11.2, 4.9, -6.8], 1.1], [[11.4, 4.8, -6.8], [19.4, 5.3, -6.9], 0.9]] as [Rgb, Rgb, number][]) {
+  for (const [a, b, sag] of [[[-4.6, 5.0, -6.9], [1.6, 5.7, -7.3], 0.7], [[1.7, 5.7, -7.3], [11.2, 4.9, -6.8], 1.1], [[11.4, 4.8, -6.8], [19.4, 5.3, -6.9], 0.9], [[19.6, 5.2, -6.9], [30.6, 5.6, -6.9], 1.2]] as [Rgb, Rgb, number][]) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), at = (u: number): THREE.Vector3 => A.clone().lerp(B, u).add(new THREE.Vector3(0, -sag * 4 * u * (1 - u), 0.55));
     kit.shape('iron', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 14 }, (_, i) => at(i / 13))), 50, 0.006, 4), IRON);
     const n = Math.round(A.distanceTo(B) / 0.34);
@@ -270,7 +279,7 @@ export const town = (strong: boolean): Town => {
 
   // ---- The field ----
   for (let x = -27; x < FIELD - 0.2; x += 2.1) { kit.box('wood', x, 0.6, -5.6 + some(0.08), 0.13, 1.25, 0.13, [0.24, 0.16, 0.1], { ry: some(0.4), rz: some(0.07), b: 0.025 }); for (const y of [0.45, 0.95]) kit.box('wood', x + 1.05, y + some(0.03), -5.52, 2.2, 0.11, 0.045, [0.26, 0.17, 0.1], { rz: some(0.03) }); }
-  { const x = -25, z = -13, w = 8; kit.wall('wood', x, 0, z, w, 3.2, [[x + 2.8, 0, 2.4, 2.7]], [0.3, 0.09, 0.055]); kit.add('wood', [x + w, 0, z, x + w, 0, z - 7, x + w, 3.2, z - 7, x + w, 5.6, z - 3.5, x + w, 3.2, z], Array.from({ length: 5 }, () => [1, 0, 0]).flat(), [0, 1, 2, 0, 2, 3, 0, 3, 4], [0.3, 0.09, 0.055]); roof(x, z, w, 3.2, 2.5, 7, [0.16, 0.12, 0.1]); kit.box('wood', x + 4, 1.35, z - 0.2, 2.4, 2.7, 0.08, [0.2, 0.06, 0.04]); for (const s of [-1, 1]) kit.box('wood', x + 4, 1.35, z - 0.14, 3.4, 0.14, 0.05, [0.5, 0.46, 0.4], { rz: s * 0.84 }); }
+  { const x = -25, z = -13, w = 8; kit.wall('wood', x, 0, z, w, 3.2, [[x + 2.8, 0, 2.4, 2.7]], [0.3, 0.09, 0.055]); kit.add('wood', [x + w, 0, z, x + w, 0, z - 7, x + w, 3.2, z - 7, x + w, 5.6, z - 3.5, x + w, 3.2, z], Array.from({ length: 5 }, () => [1, 0, 0]).flat(), [0, 1, 2, 0, 2, 3, 0, 3, 4], [0.3, 0.09, 0.055]); roof(x, z, w, 3.2, 2.5, 7, [0.3, 0.29, 0.28], true); kit.box('wood', x + 4, 1.35, z - 0.2, 2.4, 2.7, 0.08, [0.2, 0.06, 0.04]); for (const s of [-1, 1]) kit.box('wood', x + 4, 1.35, z - 0.14, 3.4, 0.14, 0.05, [0.5, 0.46, 0.4], { rz: s * 0.84 }); }
   { const g = new THREE.CylinderGeometry(0.62, 0.62, 1.1, 36, 1); kit.shape('hay', g, [0.4, 0.27, 0.09], new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, 0.5, Math.PI / 2)).setPosition(-20.6, 0.6, -3.4)); }
 
   surfaces.tilewall = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.16 });
@@ -284,11 +293,24 @@ export const town = (strong: boolean): Town => {
   surfaces.hay = solid({ grain: [90, 90, 90], bump: 0.01, roughness: 0.95, contrast: 0.9 });
   kit.finish(root, surfaces, ['tilewall']);
 
-  // Tiles.
-  { const g = new THREE.CylinderGeometry(0.128, 0.142, 0.32, 7, 1, true, -1.15, 2.3); g.rotateX(-Math.PI / 2); g.translate(0, -0.085, 0); g.computeVertexNormals();
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.72, side: THREE.DoubleSide }), all = new THREE.InstancedMesh(g, m, tiles.length);
-    tiles.forEach((t, i) => { all.setMatrixAt(i, t.at); all.setColorAt(i, t.color); });
-    all.receiveShadow = true; all.castShadow = false; all.frustumCulled = false; root.add(all); quiet.push(all); }
+  // Tiles. Each wears a tile that was cut out of the scan of a roof, and no two neighbours wear the same.
+  { const g = new THREE.CylinderGeometry(0.122, 0.146, 0.33, 9, 2, true, -1.3, 2.6); g.rotateX(-Math.PI / 2); g.translate(0, -0.078, 0); g.computeVertexNormals();
+    const p = g.getAttribute('position'), uv = g.getAttribute('uv'); for (let k = 0; k < p.count; k++) uv.setXY(k, p.getX(k) / 0.292 + 0.5, p.getZ(k) / 0.33 + 0.5);
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), cells = new Map<number, typeof tiles>();
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { tCol: { value: scans.roof!.d }, tRel: { value: scans.roof!.n }, tCloud: { value: cloudy } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aRect; varying vec2 vPic, vOwn; varying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = uv; vPic = aRect.xy + uv * aRect.zw; vAt = instanceMatrix[3].xyz + position;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vPic, vOwn; varying vec3 vAt; uniform sampler2D tCol, tRel, tCloud;${bend}\nvec3 gRel; float gMoss;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\ngRel = texture2D(tRel, vPic).xyz; vec4 c0 = texture2D(tCloud, vAt.xz * .09), c1 = texture2D(tCloud, vAt.xz * .7); vec3 clay = texture2D(tCol, vPic).rgb;
+          gMoss = smoothstep(.56, .80, c0.g * .6 + c1.b * .45 + .10 * smoothstep(.35, .0, abs(vOwn.y - .95)));
+          clay = mix(clay, vec3(dot(clay, vec3(.33))) * vec3(.95, .93, .86), .25 + .4 * c0.b); diffuseColor.rgb *= mix(clay * .82, vec3(.050, .062, .022) * (.5 + c1.a), gMoss * .85) * mix(.35, 1., smoothstep(-.02, .2, vOwn.y));`)
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(gRel.z * .62, .16, 1.), .95, gMoss);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = leaned(normal, (gRel.xy * 2. - 1.) * vec2(.35, -.8) + (vec2(texture2D(tCloud, vAt.xz * 5.).ab) - .5) * gMoss, dFdx(vPic), dFdy(vPic), -vViewPosition);');
+    };
+    for (const t of tiles) { const k = Math.floor(t.at.elements[12]! / 13) * 2 + (t.at.elements[14]! < -12 ? 1 : 0); cells.set(k, [...(cells.get(k) ?? []), t]); }
+    for (const list of cells.values()) { const own = g.clone(), all = new THREE.InstancedMesh(own, m, list.length), rect = new Float32Array(list.length * 4);
+      list.forEach((t, i) => { all.setMatrixAt(i, t.at); all.setColorAt(i, t.color); const [a, b, c, d] = (tilesOf as number[][])[Math.floor(Math.random() * tilesOf.length)]! as [number, number, number, number]; rect.set([a, 1 - b, c, -d], i * 4); });
+      own.setAttribute('aRect', new THREE.InstancedBufferAttribute(rect, 4)); all.computeBoundingSphere(); all.receiveShadow = true; all.castShadow = false; root.add(all); } }
 
   // Flags, that hang and turn in the air.
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.11, 0, 0, 0.11, 0, 0, 0, -0.27, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); g.setIndex([0, 2, 1]);
@@ -308,48 +330,43 @@ export const town = (strong: boolean): Town => {
   root.add(panes.build());
 
   // ---- What grows ----
-  const leafy = (key: string, blobs: [number, number, number, number][], o: { count: number; length: number; width: number; colors: [Rgb, Rgb]; fall?: number; out?: number }): void => {
-    const p: number[] = [], n: number[] = [], i: number[] = [];
-    for (const [x, y, z, r] of blobs) { const g = new THREE.IcosahedronGeometry(1, 3), q = g.getAttribute('position'), from = p.length / 3;
-      for (let k = 0; k < q.count; k++) { const a = q.getX(k), b = q.getY(k), c = q.getZ(k), s = r * (1 + 0.24 * noise(a * 2.3 + x * 3, b * 2.3, c * 2.3 + z)); p.push(x + a * s, y + b * s * 0.86, z + c * s); n.push(a, b, c); i.push(from + k); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(i);
-    const dark = new THREE.Mesh(g.clone().scale(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x060a04, roughness: 1 })); dark.castShadow = true; root.add(dark);
-    const made = strands(key, g, { count: Math.round(o.count * (strong ? 1 : 0.4)), length: o.length, width: o.width, fall: o.fall ?? 0.3, lie: 0.5, out: o.out ?? 0.8, tuft: 0.15, curl: 0.5, colors: o.colors, rough: 0.55 }); root.add(made); quiet.push(made);
-  };
-  const leaf: [Rgb, Rgb] = [[0.018, 0.045, 0.012], [0.06, 0.115, 0.03]];
-  leafy('bush', [[-11.0, 0.34, -4.3, 0.5], [-10.2, 0.28, -4.45, 0.38], [-5.0, 0.36, -4.35, 0.5], [-5.7, 0.26, -4.5, 0.34], [22.4, 0.5, -5.2, 0.6]], { count: 15000, length: 0.085, width: 0.017, colors: leaf });
-  // Two trees.
-  for (const [x, z, h] of [[-12.3, -7.4, 4.4], [12.2, -9.4, 5.6]] as const) {
-    const trunk = new THREE.CatmullRomCurve3([[0, -0.2, 0], [0.06, 1, 0.05], [-0.08, 2.1, 0], [0.12, h * 0.72, 0.1], [0.05, h, 0]].map((q) => new THREE.Vector3(x + q[0]!, q[1], z + q[2]!)));
-    const bark = new Kit(), g = new THREE.TubeGeometry(trunk, 22, 0.2, 12), p = g.getAttribute('position');
-    for (let k = 0; k < p.count; k++) { const y = p.getY(k), c = trunk.getPoint(Math.min(1, Math.max(0, y / h))), q = (1.25 - y / h * 0.8 + 0.8 * Math.exp(-Math.max(0, y) * 3.4)) * (1 + 0.16 * noise(p.getX(k) * 9, y * 1.4, p.getZ(k) * 9)); p.setX(k, c.x + (p.getX(k) - c.x) * q); p.setZ(k, c.z + (p.getZ(k) - c.z) * q); }
-    g.computeVertexNormals(); bark.shape('wood', g, [0.16, 0.11, 0.075]);
-    for (const [a, r] of [[0.4, 1.4], [2.3, 1.3], [3.6, 1.5], [5.1, 1.2]] as const) bark.bar('wood', [x, h * 0.6, z], [x + Math.cos(a) * r, h * 0.95, z + Math.sin(a) * r * 0.8], 0.085, [0.16, 0.11, 0.075], 0.035);
-    bark.finish(root, surfaces);
-    leafy(`tree${x}`, [[x, h + 0.7, z, 1.3], [x - 1.2, h + 0.15, z + 0.3, 1.0], [x + 1.2, h + 0.2, z, 1.05], [x + 0.3, h + 0.1, z + 0.9, 0.95], [x - 0.4, h + 1.5, z - 0.2, 0.95], [x + 0.7, h + 1.25, z + 0.1, 0.8]], { count: 26000, length: 0.15, width: 0.034, colors: leaf, fall: 0.5 });
-  }
-  // Geraniums.
-  { const g = new THREE.BufferGeometry(), p: number[] = [], n: number[] = [];
-    for (const [x, y, z, w] of flowers) for (let k = 0; k < 60; k++) { p.push(x + some(w), y + Math.random() * 0.05, z + some(0.07)); const a = some(0.8), b = some(0.8) + 0.3; const l = Math.hypot(a, 1, b); n.push(a / l, 1 / l, b / l); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3));
-    root.add(strands('stalks', g, { count: flowers.length * 260, length: 0.16, width: 0.011, fall: 0.35, lie: 0, out: 1, tuft: 0.1, colors: leaf, rough: 0.6 }));
-    const heads = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 0.7 }), flowers.length * 46); let i = 0;
-    for (const [x, y, z, w] of flowers) { const tone = pick([0xb01218, 0xb01218, 0xa82a55, 0xb9a794]); for (let k = 0; k < 46; k++, i++) { const c = Math.floor(k / 6), cx = x + Math.sin(c * 2.4 + x) * w * 0.9, cy = y + 0.1 + 0.07 * Math.abs(Math.sin(c * 5.1 + x)), cz = z + 0.07 * Math.sin(c * 3.3); heads.setMatrixAt(i, new THREE.Matrix4().makeScale(0.017, 0.013, 0.017).setPosition(cx + some(0.03), cy + some(0.02), cz + some(0.03))); heads.setColorAt(i, new THREE.Color(tone).multiplyScalar(0.7 + Math.random() * 0.6)); } }
-    heads.receiveShadow = true; root.add(heads); }
+  { const list = (name: 'lantern' | 'barrel' | 'pot' | 'bench'): void => { crowd(root, prop(name), look({ scan: name, metal: name === 'lantern' ? 0.6 : 0, deep: 1.2 }), wall[name]); };
+    list('lantern'); list('barrel'); list('pot'); list('bench'); }
+  for (const [x, z, s] of [[-11.1, -4.35, 0.62], [-10.4, -4.5, 0.5], [-9.9, -4.55, 0.42], [-5.1, -4.4, 0.6], [-5.6, -4.55, 0.5], [-4.75, -4.7, 0.42], [22.4, -5.9, 0.7], [23.0, -6.1, 0.5], [11.7, -9.0, 1.0], [12.8, -9.4, 0.9], [-13.4, -7.4, 0.8], [-16.4, -7.9, 0.9], [-26.4, -7, 1.1], [44.6, -5.6, 0.6], [52.5, -6.5, 1.2]] as const) wall.bush.push({ x, z, s }, { x: x + some(0.2), z: z + some(0.12), s: s * 0.8 });
+  const leaf = { scan: 'shrub', cut: true, thin: 0.5, rough: 0.55, wind: 0.05 };
+  plants(root, 'shrub', [1, 3], leaf, wall.bush.map((q) => ({ ...q, tone: [1.0, 1.2, 0.85] as Rgb })));
+  plants(root, 'gazania', [3, 2, 7], { scan: 'gazania', deep: 0.8, rough: 0.7 }, wall.flower.map((q) => ({ ...q, tone: ([[1, 0.55, 0.5], [1, 0.8, 0.7], [0.9, 0.4, 0.55]] as Rgb[])[Math.floor(Math.random() * 3)]! })));
+  // What nobody planted: at the foot of walls, along the fence, between the stones.
+  { const wild: Spot[] = [], low: Spot[] = [], tufts: Spot[] = [];
+    for (let k = 0; k < 54; k++) wild.push({ x: k < 34 ? FIELD - 0.4 - Math.random() * 15 : -10.6 + Math.random() * 6, z: k < 34 ? -5.6 + some(0.25) : -4.62 + some(0.06), s: 0.8 + Math.random() * 1.1, lean: 0.12 });
+    for (let k = 0; k < 44; k++) low.push({ x: k < 26 ? -26 + Math.random() * 15 : -10.8 + Math.random() * 6.4, z: k < 26 ? -5 + Math.random() * 7 : -4.4 + Math.random() * 2.8, s: 0.9 + Math.random() * 0.8, y: 0.01 });
+    for (let k = 0; k < 300; k++) { const a = Math.random(); tufts.push(a < 0.55 ? { x: -26 + Math.random() * 15, z: -9 + Math.random() * 12, s: 0.8 + Math.random() * 0.9, lean: 0.15 } : a < 0.72 ? { x: -10.8 + Math.random() * 6.4, z: -4.6 + some(0.12) + Math.random() ** 3 * 2.4, s: 0.5 + Math.random() * 0.5, lean: 0.15 } : { x: -4 + Math.random() * 48, z: -5.0 + some(0.03), s: 0.22 + Math.random() * 0.3, lean: 0.3 }); }
+    const few = strong ? 1 : 0.5, part = (l: Spot[]): Spot[] => l.slice(0, Math.round(l.length * few));
+    plants(root, 'nettle', [0, 1, 2, 3], { scan: 'nettle', cut: true, thin: 0.5, wind: 0.08, rough: 0.6 }, part(wild).map((q) => ({ ...q, tone: [0.6, 0.72, 0.5] as Rgb })), false);
+    plants(root, 'weed', [0, 1, 2], { scan: 'weed', cut: true, thin: 0.4, rough: 0.6 }, part(low).map((q) => ({ ...q, tone: [0.65, 0.75, 0.55] as Rgb })), false);
+    plants(root, 'tuft', [0, 2, 0, 4], { scan: 'tuft', cut: true, thin: 0.5, wind: 0.12, rough: 0.6 }, part(tufts).map((q) => ({ ...q, tone: [0.55, 0.62, 0.42] as Rgb })), false).forEach((m) => quiet.push(m)); }
+  // Two old trees, and one at the gate.
+  { const bark = new Kit(); for (const [x, z, h] of [[-12.6, -7.7, 6.4], [12.25, -10.2, 7.6], [53.5, -8.5, 7.5]] as const) quiet.push(...oak(root, bark, x, z, h, strong)); bark.finish(root, surfaces); }
   root.add(grass(strong ? 90000 : 22000));
 
-  // Hills with dark firs, and the lights of another village.
-  { const cone = new THREE.ConeGeometry(1, 3.4, 6, 4), q = cone.getAttribute('position'); for (let k = 0; k < q.count; k++) { const y = q.getY(k), s = 1 + 0.35 * Math.sin(y * 7) ; q.setX(k, q.getX(k) * s); q.setZ(k, q.getZ(k) * s); } cone.computeVertexNormals();
-    const high = (x: number, z: number): number => 1.2 * noise(x * 0.05, 1, z * 0.05) * 3 + (-z - 34) * 0.12 + 1.4 * noise(x * 0.021 + 4, 3, z * 0.03) * 3 + 1.5;
-    const land = new THREE.PlaneGeometry(260, 110, 90, 40).rotateX(-Math.PI / 2).translate(0, 0, -88), l = land.getAttribute('position'); for (let k = 0; k < l.count; k++) l.setY(k, high(l.getX(k), l.getZ(k)) - 0.3); land.computeVertexNormals();
-    root.add(new THREE.Mesh(land, new THREE.MeshStandardMaterial({ color: 0x0c1409, roughness: 1 })));
-    const firs = new THREE.InstancedMesh(cone, new THREE.MeshStandardMaterial({ color: 0x0b140c, roughness: 1 }), 1500), m = new THREE.Matrix4();
-    for (let k = 0; k < 1500; k++) { const z = -35 - Math.random() ** 1.6 * 90, x = some(38 - z * 0.75), s = 0.7 + Math.random() * 0.9; m.makeScale(s, s * (1 + Math.random() * 0.5), s).setPosition(x, high(x, z) + 1.2 * s, z); firs.setMatrixAt(k, m); }
-    firs.frustumCulled = false; root.add(firs);
-    const far = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.8), fog: false }), 26); for (let k = 0; k < 26; k++) { const x = -44 + Math.random() * 16, z = -78 + some(7); far.setMatrixAt(k, m.makeTranslation(x, high(x, z) + 0.5, z)); } root.add(far); }
+  // Hills with firs, a mill that turns, and the lights of another village.
+  const sails = new THREE.Group();
+  { const high = (x: number, z: number): number => 1.2 * noise(x * 0.05, 1, z * 0.05) * 3 + (-z - 34) * 0.12 + 1.4 * noise(x * 0.021 + 4, 3, z * 0.03) * 3 + 1.5;
+    const land = new THREE.PlaneGeometry(300, 110, 90, 40).rotateX(-Math.PI / 2).translate(10, 0, -88), l = land.getAttribute('position'); for (let k = 0; k < l.count; k++) l.setY(k, high(l.getX(k), l.getZ(k)) - 0.3); land.computeVertexNormals();
+    root.add(new THREE.Mesh(land, new THREE.MeshStandardMaterial({ color: 0x070b06, roughness: 1 })));
+    const near: Spot[] = [], far: Spot[] = [], card = { scan: 'fir', cut: true, thin: 0.25, rough: 0.7, deep: 0.8 };
+    for (let k = 0; k < (strong ? 46 : 20); k++) { const x = k % 2 ? -46 + Math.random() * 28 : 45 + Math.random() * 26, z = -19 - Math.random() * 14; if (Math.hypot(x + 29, z + 27) > 7) near.push({ x, y: z < -33 ? high(x, z) - 0.4 : 0, z, s: 0.75 + Math.random() * 0.55, high: 1 + Math.random() * 0.3, lean: 0.02, tone: [0.42, 0.52, 0.46] }); }
+    for (let k = 0; k < (strong ? 3400 : 1500); k++) { const z = -35 - Math.random() ** 1.5 * 80, x = 8 + some(46 - z * 0.75); far.push({ x, y: high(x, z) - 0.6, z, s: 0.8 + Math.random() * 0.8, high: 0.95 + Math.random() * 0.4, ry: some(0.3), tone: [0.5, 0.66, 0.66] }); }
+    quiet.push(...crowd(root, fir(17, 8), look(card), near, { cast: false, wide: 30 })); forest(renderer).forEach((g, k) => quiet.push(...crowd(root, g, look({ ...card, scan: 'forest', thin: 0 }), far.filter((_, i) => i % 3 === k), { cast: false, wide: 60 })));
+    const trunk = new THREE.CylinderGeometry(0.05, 0.2, 9, 7).translate(0, 4.5, 0), bark = new Kit(); for (const t of near) bark.shape('limb', trunk, [0.1, 0.08, 0.065], new THREE.Matrix4().makeScale(t.s!, t.s! * t.high!, t.s!).setPosition(t.x, t.y! - 0.3, t.z)); 
+    // The mill.
+    const mx = -29, mz = -27; bark.turned('plaster', mx, 0, mz, [[2.9, 0], [2.6, 2.5], [2.05, 8.2]], PLASTER.white, 40); bark.turned('wood', mx, 8.1, mz, [[2.45, 0], [2.4, 0.25], [2.0, 1.2], [1.2, 2.1], [0, 2.5]], [0.12, 0.08, 0.06], 28); bark.turned('wood', mx, 2.6, mz, [[2.6, 0], [3.5, 0], [3.5, 0.12], [2.6, 0.12]], WOOD, 28); for (let k = 0; k < 22; k++) { const a = (k / 22) * 6.283; bark.bar('wood', [mx + Math.cos(a) * 3.42, 2.7, mz + Math.sin(a) * 3.42], [mx + Math.cos(a) * 3.42, 3.6, mz + Math.sin(a) * 3.42], 0.035, WOOD); }
+    bark.finish(root, surfaces); sails.position.set(mx + 0.5, 8.9, mz + 2.9); sails.rotation.y = 0.22;
+    for (let k = 0; k < 4; k++) { const arm = new Kit(); arm.place.makeRotationZ((k / 4) * Math.PI * 2); arm.box('wood', 0, 3.1, 0, 0.16, 6.2, 0.14, [0.2, 0.15, 0.11]); for (let y = 1.2; y < 6.2; y += 0.42) arm.box('wood', 0.55, y, 0.04, 1.2, 0.045, 0.04, [0.26, 0.2, 0.15]); for (const q of [0.4, 0.78, 1.14]) arm.box('wood', q, 3.65, 0.06, 0.04, 5.0, 0.03, [0.26, 0.2, 0.15]); arm.box('paint', 0.32, 3.65, 0.09, 0.55, 4.8, 0.012, [0.42, 0.38, 0.31]); arm.finish(sails, surfaces); }
+    root.add(sails); panes.add(mx + 0.1, 4.6, mz + 2.62, 0.55, 0.75, 0.9);
+    const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.8), fog: false }), 26), m = new THREE.Matrix4(); for (let k = 0; k < 26; k++) { const x = -44 + Math.random() * 16, z = -78 + some(7); lights.setMatrixAt(k, m.makeTranslation(x, high(x, z) + 0.5, z)); } root.add(lights); }
 
-  const lamps: THREE.PointLight[] = [];
-  return { root, panes, lamps, quiet, chimneys };
+  return { root, panes, lamps, sails, quiet, chimneys };
 };
 
 /** Blades that give to the wind, and lie down under the beam. */

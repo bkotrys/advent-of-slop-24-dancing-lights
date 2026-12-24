@@ -5,15 +5,17 @@ import { gzipSync } from 'node:zlib';
 import { beast } from '../src/beasts';
 import { actor } from '../src/people';
 import { tape } from '../src/sdf';
-import { gnomes, toilets } from '../src/things';
+import { Car, gnomes, toilets } from '../src/things';
 import { Ufo } from '../src/ufo';
 import { LOOP, RATE, play } from './band';
+
+import { props } from './props';
 
 const out = 'public/a', parts = new Set(process.argv.slice(2)), all = parts.size === 0;
 if (all || parts.has('shapes')) {
   tape.recording = true;
-  for (const who of ['police', 'grandma', 'thief', 'straw', 'statue'] as const) actor(who);
-  beast('cow'); beast('sheep'); gnomes(); toilets(); new Ufo(true);
+  for (const who of ['police', 'cook', 'grandma', 'thief', 'straw', 'statue'] as const) actor(who);
+  beast('cow'); beast('sheep'); gnomes(); toilets(); new Car([0, 0, 0], 0, [0, 0, 0], { x: 0, y: 0, z: 0, color: 0, power: 0, reach: 0 }); new Ufo(true);
   const head: Record<string, { n: number; i: number; min: number[]; size: number[] }> = {}, chunks: Uint8Array[] = [];
   for (const [name, s] of tape.shapes) {
     const n = s.position.length / 3, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -30,6 +32,8 @@ if (all || parts.has('shapes')) {
   writeFileSync(`${out}/shapes.bin`, packed);
   console.log('shapes', Object.keys(head).length, (packed.length / 1e6).toFixed(2), 'MB');
 }
+// The scans come from polyhaven.com and are not in the repository: SCANS says where they are.
+if (parts.has('props')) props(process.env.SCANS ?? '../scans', out);
 if (all || parts.has('band')) {
   const { stems, noises } = play(), gap = Math.floor(0.1 * RATE), places: Record<string, [number, number]> = {}, list: Float32Array[] = [];
   let at = 0;

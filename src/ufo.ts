@@ -29,7 +29,7 @@ export class Ufo {
     metal.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.metal);
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 1.4 / max(1.4, dot(reflectedLight.directSpecular, vec3(.33)));').replace('#include <common>', `#include <common>
         varying vec3 vAt; uniform float uBeat, uUnder;
         float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         float hn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }

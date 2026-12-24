@@ -1,41 +1,6 @@
 import * as THREE from 'three';
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-
-const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-
-/** Two metres of old cobbles, computed once on the graphics card: slope in rg, height in b, which stone in a. */
-const cobbles = (renderer: THREE.WebGLRenderer, size: number): THREE.Texture => {
-  const make = (type: THREE.TextureDataType, mips: boolean): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(size, size, { type, depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter });
-  const rough = make(THREE.HalfFloatType, false), out = make(THREE.HalfFloatType, true);
-  const draw = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, to: THREE.WebGLRenderTarget): void => {
-    const q = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, uniforms, depthTest: false, depthWrite: false }));
-    renderer.setRenderTarget(to);
-    q.render(renderer);
-    q.dispose();
-  };
-  draw(/* glsl */ `varying vec2 vUv;
-    float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    vec2 h2(vec2 p){ return vec2(h1(p), h1(p + 17.3)); }
-    float vn(vec2 p, float n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(mod(i, n)), h1(mod(i+vec2(1,0), n)), f.x), mix(h1(mod(i+vec2(0,1), n)), h1(mod(i+1., n)), f.x), f.y); }
-    void main(){
-      vec2 N = vec2(14., 18.), p = vUv * N; float f1 = 9., f2 = 9.; vec2 id = vec2(0.);
-      p += .22 * (vec2(vn(vUv * 9., 9.), vn(vUv * 9. + 4., 9.)) - .5);
-      for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-        float row = floor(p.y) + float(j); vec2 c = vec2(floor(p.x - .5 * mod(row, 2.)) + float(i), row), w = mod(c, N);
-        vec2 at = c + vec2(.5 * mod(row, 2.), 0.) + .5 + .34 * (h2(w) - .5), d = abs(p - at); d.x *= .92 + .2 * h1(w + 3.);
-        float l = pow(pow(d.x, 3.2) + pow(d.y, 3.2), 1. / 3.2);
-        if (l < f1) { f2 = f1; f1 = l; id = w; } else if (l < f2) f2 = l; }
-      float edge = f2 - f1, own = h1(id + 7.);
-      float h = smoothstep(.02, .42, edge); h = pow(h, .62) * (.82 + .18 * own) - .10 * (vn(vUv * 40., 40.) - .5) * h - .07 * (vn(vUv * 110., 110.) - .5) - .05 * smoothstep(.75, .9, vn(vUv * 64. + own * 9., 64.));
-      gl_FragColor = vec4(h, own, edge, 1.); }`, {}, rough);
-  draw(/* glsl */ `varying vec2 vUv; uniform sampler2D t; uniform float e;
-    void main(){ vec4 c = texture2D(t, vUv); float x = texture2D(t, vUv + vec2(e, 0.)).r - texture2D(t, vUv - vec2(e, 0.)).r, y = texture2D(t, vUv + vec2(0., e)).r - texture2D(t, vUv - vec2(0., e)).r;
-      gl_FragColor = vec4(x, y, c.r, c.g); }`, { t: { value: rough.texture }, e: { value: 1 / size } }, out);
-  renderer.setRenderTarget(null);
-  rough.dispose();
-  out.texture.anisotropy = 8;
-  return out.texture;
-};
+import { cloudy } from './clad';
+import { scans } from './sdf';
 
 /** What the water in the street shows: the town, upside down, and softer the rougher the stone. */
 export class Reflection {
@@ -74,47 +39,48 @@ export class Reflection {
 
 export const FIELD = -11.4;
 /** The street, the pavement and the field, in one surface. */
-export const ground = (renderer: THREE.WebGLRenderer, reflection: Reflection | null): THREE.MeshStandardMaterial => {
+export const ground = (reflection: Reflection | null): THREE.MeshStandardMaterial => {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, color: 0xffffff });
-  const stones = cobbles(renderer, 1024);
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { tStone: { value: stones }, tMirror: { value: reflection?.target.texture ?? null }, uMirror: { value: reflection?.matrix ?? new THREE.Matrix4() } });
+    Object.assign(shader.uniforms, { tStone: { value: scans.cobble!.d }, tRelief: { value: scans.cobble!.n }, tSoil: { value: scans.soil!.d }, tSoilRel: { value: scans.soil!.n }, tCloud: { value: cloudy }, tMirror: { value: reflection?.target.texture ?? null }, uMirror: { value: reflection?.matrix ?? new THREE.Matrix4() } });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec4 vMirror; uniform mat4 uMirror;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.)).xyz; vMirror = uMirror * vec4(vAt, 1.);');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        varying vec3 vAt; varying vec4 vMirror; uniform sampler2D tStone, tMirror;
-        float gh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(gh(i), gh(i+vec2(1,0)), f.x), mix(gh(i+vec2(0,1)), gh(i+vec2(1,1)), f.x), f.y); }
-        float fb(vec2 p){ return gn(p) * .5 + gn(p * 2.1 + 3.) * .27 + gn(p * 4.3 + 9.) * .15 + gn(p * 9.1) * .08; }
+        varying vec3 vAt; varying vec4 vMirror; uniform sampler2D tStone, tRelief, tSoil, tSoilRel, tCloud, tMirror;
         float gWet; vec3 gSlope;`)
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-        vec2 at = vAt.xz; float broad = fb(at * .33 + 5.), fine = fb(at * 6.);
-        float field = smoothstep(-.35, .35, ${FIELD.toFixed(1)} - at.x + (broad - .5) * 2.4);
-        field = max(field, smoothstep(.25, -.1, max(abs(at.x + 7.6) - 3.3, abs(at.y + 3.2) - 1.55) + (fine - .5) * .5));
-        // Laid in arcs, as an old square is.
-        vec2 lay = at + .5 * vec2(sin(at.y * .7), sin(at.x * .55)); vec4 s = texture2D(tStone, lay * .5);
-        float moss = smoothstep(.5, .72, fb(at * .9 + 20.)) * (1. - smoothstep(.2, .55, s.b));
-        vec3 stone = mix(vec3(.085, .082, .083), vec3(.19, .165, .145), s.a) * (.75 + .5 * fine) * mix(.2, 1., smoothstep(.05, .5, s.b));
-        stone = mix(stone, vec3(.035, .05, .016), moss * .8);
-        vec3 soil = mix(vec3(.05, .036, .022), vec3(.028, .036, .012), smoothstep(.35, .6, fb(at * 1.7))) * (.6 + .8 * fine);
+        vec2 at = vAt.xz; vec4 far4 = texture2D(tCloud, at * .021), mid = texture2D(tCloud, at * .083 + .3), near4 = texture2D(tCloud, at * .41); float broad = far4.g, fine = near4.a;
+        float field = smoothstep(-.35, .35, ${FIELD.toFixed(1)} - at.x + (mid.b - .5) * 2.4);
+        field = max(field, smoothstep(.25, -.1, max(abs(at.x + 7.6) - 3.3, abs(at.y + 3.2) - 1.55) + (near4.g - .5) * .5));
+        // Laid in arcs, as an old square is; and in places it was laid again, another way round.
+        vec2 lay = (at + .42 * vec2(sin(at.y * .7), sin(at.x * .55))) * .52, turned = vec2(lay.y, -lay.x) + .37; float again = smoothstep(.49, .51, mid.g + (near4.g - .5) * .12);
+        vec2 dx = dFdx(lay), dy = dFdy(lay), tx = vec2(dx.y, -dx.x), ty = vec2(dy.y, -dy.x);
+        vec3 stone = mix(textureGrad(tStone, lay, dx, dy).rgb, textureGrad(tStone, turned, tx, ty).rgb, again);
+        vec3 r0 = textureGrad(tRelief, lay, dx, dy).xyz, r1 = textureGrad(tRelief, turned, tx, ty).xyz; vec2 s0 = (r0.xy * 2. - 1.) * vec2(1., -1.), s1 = (r1.xy * 2. - 1.) * vec2(1., -1.); s1 = vec2(-s1.y, s1.x);
+        vec2 slope = mix(s0, s1, again); float shade = mix(r0.z, r1.z, again), up = smoothstep(.35, .95, shade);
+        // Every street has its worn tracks, its oil, and moss where nobody walks.
+        stone *= mix(vec3(.62, .60, .60), vec3(1.0, .94, .86), mid.a) * (.62 + .62 * broad); stone = mix(stone * stone * 1.5, stone, .62);
+        float moss = smoothstep(.50, .72, mid.r * .6 + near4.b * .5) * (1. - up * .85) * smoothstep(.2, .5, abs(at.y + 1.4) * .25 + .1);
+        stone = mix(stone, vec3(.030, .045, .012), moss * .85) * mix(.30, 1., up);
+        vec2 so = at * .5; vec3 soil = texture2D(tSoil, so).rgb * vec3(.40, .50, .30) * (.45 + .9 * near4.g), sr = texture2D(tSoilRel, so).xyz; soil = mix(soil, soil * vec3(1.0, .72, .48) * .8, smoothstep(.55, .75, mid.b));
         // Water lies where the street has sunk, and fills the joints first.
-        float dip = fb(at * vec2(.42, .6) + 11.) + .16 * smoothstep(-4.4, -5.2, at.y);
-        gWet = smoothstep(-.02, .10, (dip - .47) * 2.6 - (s.b - .35) * .42) * (1. - field);
-        diffuseColor.rgb = mix(mix(stone, stone * .42, gWet), soil, field);
-        gSlope = mix(vec3(-s.rg * 3.4, 1.), vec3(0., 0., 1.), gWet * .97);
-        gSlope = mix(gSlope, vec3((gn(at * 23.) - .5) * .8, (gn(at * 23. + 7.) - .5) * .8, 1.), field);`)
+        float dip = far4.r * .45 + mid.r * .42 + near4.r * .13 + .14 * smoothstep(-4.4, -5.2, at.y);
+        gWet = smoothstep(-.02, .13, (dip - .535) * 2.4 - (up - .45) * .30) * (1. - field);
+        diffuseColor.rgb = mix(mix(stone * .84, stone * .34, gWet), soil, field);
+        gSlope = mix(vec3(slope * 1.25, 1.), vec3(0., 0., 1.), gWet * .975);
+        gSlope = mix(gSlope, vec3((sr.xy * 2. - 1.) * vec2(1., -1.), 1.), field);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float damp = smoothstep(.3, .62, broad) * .22;
-        roughnessFactor = mix(mix(.62 - damp - .12 * s.a, .06, gWet), .95, field);`)
+        float damp = smoothstep(.3, .62, broad) * .16;
+        roughnessFactor = mix(mix(.50 - damp - .14 * up + .2 * near4.b, .045, gWet), .9, field);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize((viewMatrix * vec4(normalize(vec3(gSlope.x, gSlope.z, gSlope.y)), 0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', reflection ? /* glsl */ `#include <emissivemap_fragment>
         if (field < .99 && vAt.y < .05) { vec2 uv = vMirror.xy / vMirror.w + gSlope.xy * vec2(.018, .05) * (1. - .9 * gWet);
           float see = max(dot(normalize(cameraPosition - vAt), vec3(0., 1., 0.)), 0.), fresnel = .03 + .97 * pow(1. - see, 4.2);
           vec3 back = textureLod(tMirror, uv, mix(4.6, .4, gWet)).rgb;
-          totalEmissiveRadiance += clamp(back, 0., 12.) * fresnel * mix(.30 + damp, 1., gWet) * mix(smoothstep(.15, .6, s.b), 1., gWet) * (1. - field); }` : '#include <emissivemap_fragment>');
+          totalEmissiveRadiance += clamp(back, 0., 12.) * fresnel * mix(.30 + damp, 1., gWet) * mix(up, 1., gWet) * (1. - field); }` : '#include <emissivemap_fragment>');
   };
-  m.customProgramCacheKey = () => `ground${Boolean(reflection)}`;
+  m.customProgramCacheKey = () => `ground2${Boolean(reflection)}`;
   return m;
 };

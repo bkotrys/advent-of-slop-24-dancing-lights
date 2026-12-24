@@ -5,6 +5,8 @@ import type { Part } from './dance';
 // Every sound was computed in bake/band.ts; there are no recordings.
 
 const RATE = 44100, LOOP = 32;
+/** What can be heard from the ship before anybody dances. */
+const SHIP: Record<string, number> = { drums: 0.2, bass: 0.26, bells: 0.16 };
 type Bus = { gain: GainNode; pan: StereoPannerNode; level: number };
 
 export class Sound {
@@ -18,6 +20,8 @@ export class Sound {
 
   constructor() {
     const { ctx } = this;
+    // On a phone the music also plays when the ringer is off.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession; if (session) session.type = 'playback';
     this.master = ctx.createGain(); this.master.gain.value = 0.85;
     const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.16;
     this.master.connect(limit).connect(ctx.destination);
@@ -42,7 +46,7 @@ export class Sound {
   begin(clock: number): void {
     if (this.began >= 0 || !this.awake || !this.ready) return;
     const { ctx } = this, when = ctx.currentTime + 0.08; this.began = when; this.from = clock + 0.08;
-    for (const name of ['bass', 'drums', 'accordion', 'brass', 'banjo', 'choir', 'bells', 'tuba', 'strings', 'sheep', 'claps']) {
+    for (const name of ['bass', 'drums', 'accordion', 'brass', 'banjo', 'choir', 'bells', 'tuba', 'strings', 'sheep', 'claps', 'horns', 'harp', 'clarinet']) {
       const src = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner(); src.buffer = this.bank.get(name)!; src.loop = true; gain.gain.value = 0;
       src.connect(gain).connect(pan).connect(this.duck); src.start(when, this.from % LOOP); this.bus.set(name, { gain, pan, level: 0 });
     }
@@ -55,10 +59,10 @@ export class Sound {
   clock(): number | null { return this.began < 0 || !this.awake ? null : this.ctx.currentTime - this.began + this.from - (this.ctx.outputLatency || this.ctx.baseLatency || 0); }
 
   /** `parts`: how much each instrument is dancing, and where. */
-  update(parts: Map<Part, { on: number; x: number; near: number }>, o: { x: number; hold: number; speed: number; power: number; all: number; hush: number }): void {
+  update(parts: Map<Part, { on: number; x: number; near: number }>, o: { ship: number; open: number; x: number; hold: number; speed: number; power: number; all: number; hush: number }): void {
     if (this.began < 0) return;
     const t = this.ctx.currentTime; let sum = 0; for (const p of parts.values()) sum += p.on;
-    for (const [name, b] of this.bus) { const p = parts.get(name as Part), v = p ? p.on ** 1.4 * (0.5 + 0.5 * p.near) : 0; if (Math.abs(v - b.level) > 0.004) { b.gain.gain.setTargetAtTime(v, t, v > b.level ? 0.03 : 0.07); b.level = v; } if (p) b.pan.pan.setTargetAtTime(Math.max(-0.75, Math.min(0.75, (p.x - o.x) / 9)), t, 0.1); }
+    for (const [name, b] of this.bus) { const p = parts.get(name as Part), own = (SHIP[name] ?? 0) * o.open * (1 - o.all), v = Math.max(own, p ? p.on ** 1.4 * (0.5 + 0.5 * p.near) : 0); if (Math.abs(v - b.level) > 0.004) { b.gain.gain.setTargetAtTime(v, t, v > b.level ? 0.03 : 0.07); b.level = v; } if (p) b.pan.pan.setTargetAtTime(Math.max(-0.75, Math.min(0.75, ((v > own ? p.x : o.ship) - o.x) / 9)), t, 0.1); }
     // Few of them play louder than many of them.
     this.music.gain.setTargetAtTime((1.5 / Math.sqrt(1 + 0.62 * Math.max(0, sum - 0.6))) * (1 - o.hush), t, 0.12);
     this.duck.frequency.setTargetAtTime(o.hold > 0.3 ? 900 : 18000, t, 0.12);
