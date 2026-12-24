@@ -29,7 +29,7 @@ The town, the dancers, their steps, the music and every other sound are made by 
 
 ## How it was made
 
-Model: Claude Opus 5.6. Agent: Claude Code. Tokens: about 310,000 written and 950,000 read, plus 15 million read from cache.
+Model: Claude Opus 5.6. Agent: Claude Code. Tokens: about 330,000 written and 1.0 million read, plus 20 million read from cache.
 
 ## Commands
 

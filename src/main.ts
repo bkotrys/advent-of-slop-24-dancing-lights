@@ -45,7 +45,7 @@ scene.add(night, here.root, ufo.root, ufo.beam.target, floor);
 const moon = new THREE.DirectionalLight(0xa9c4ee, 2.1), fill = new THREE.DirectionalLight(0xc9cfdf, 1.05);
 moon.castShadow = true;
 moon.shadow.mapSize.setScalar(strong ? 2048 : 1024);
-moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.03; moon.shadow.radius = 2.2;
+moon.shadow.bias = -0.0006; moon.shadow.normalBias = 0.03; moon.shadow.radius = 2.2; moon.shadow.intensity = 0.78;
 Object.assign(moon.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 60 });
 fill.position.set(-6, 7, 12);
 scene.add(moon, moon.target, fill, new THREE.HemisphereLight(0x46587a, 0x1c1814, 0.8));
@@ -82,7 +82,7 @@ const dust = new Dust(160, spot), ball = new Ball(here.panes.list.filter((p) => 
 scene.add(dust.points, ball.group);
 
 // ---- You ----
-const tune = { power: 40, beam: 0.055, high: 5.35, exposure: 1.3 };
+const tune = { power: 40, beam: 0.055, high: 5.1, exposure: 1.3 };
 const pool = new THREE.Vector3(-6, 0, -6), aim = new THREE.Vector3(-15.6, 0, -2.0), eye = new THREE.Vector3(innerWidth < innerHeight ? -14.6 : -13.6, 3.0, 10.4), point = new THREE.Vector2(0, 0), ray = new THREE.Raycaster();
 let life = 0, clock = 0, hold = 0, pressed = false, held = 0, calm = 0, yours = false, near_ = false, close = 0, finale = -1, focus = 12, kick = 0, on = 0;
 const keys = new Set<string>();
@@ -116,6 +116,7 @@ const frame = (dt: number): void => {
   // Where the light falls: at the height of a chest, so that you point at people and not at their feet.
   on = clamp((life - 1.5) / 0.5);
   if (keys.size) { point.x = clamp(point.x + ((keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0)) * dt * 1.3, -0.95, 0.95); point.y = clamp(point.y + ((keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0)) * dt * 1.3, -0.95, 0.6); }
+  let demo = false;
   if (yours) {
     ray.setFromCamera(point, camera);
     const { origin: o, direction: d } = ray.ray; let k = d.y < -0.001 ? (0.8 - o.y) / d.y : 99;
@@ -128,12 +129,14 @@ const frame = (dt: number): void => {
   }
   else if (life > 3 && finale < 0) {
     // Nobody there: the light finds its own way from one sleeper to the next.
-    const next = cast.filter((c) => !c.hooked).sort((a, b) => Math.abs(a.spot.x - aim.x) - Math.abs(b.spot.x - aim.x))[0]; if (next && Math.abs(next.spot.x - aim.x) > 0.02) { aim.x += clamp(next.spot.x - aim.x, -dt * 3.2, dt * 3.2); aim.z += (clamp(next.spot.z, -6, 0) + 0.2 - aim.z) * dt * 2; } eye.x += (aim.x - eye.x) * (1 - Math.exp(-dt * 1.3));
+    const next = cast.filter((c) => !c.hooked).sort((a, b) => Math.abs(a.spot.x - aim.x) - Math.abs(b.spot.x - aim.x))[0]; if (next && Math.abs(next.spot.x - aim.x) > 0.02) { aim.x += clamp(next.spot.x - aim.x, -dt * 3.2, dt * 3.2); aim.z += (clamp(next.spot.z, -6, 0) + 0.2 - aim.z) * dt * 2; }
+    // And shows once, on everybody, what else it can do.
+    demo = !!next && next.soaked > 3.2 && next.soaked < 4.9; eye.x += (aim.x - eye.x) * (1 - Math.exp(-dt * 1.3));
   }
   if (dev.aim) aim.set(dev.aim[0]!, 0, dev.aim[1]!);
   pool.lerp(aim, 1 - Math.exp(-dt * (life < 3 ? 2.2 : 11)));
   held = pressed ? held + dt : 0; calm += dt;
-  const lift = (pressed && (strong || (held > 0.45 && calm > 0.3))) || keys.has('Space') ? 1 : 0;
+  const lift = (pressed && (strong || (held > 0.45 && calm > 0.3))) || keys.has('Space') || demo ? 1 : 0;
   hold += (lift * on - hold) * (1 - Math.exp(-dt * 7)); world.hold = hold;
   world.radius = on > 0.5 ? 1.42 : -9;
 
@@ -168,7 +171,7 @@ const frame = (dt: number): void => {
   camera.lookAt(camera.position.x + (dev.eye ? 0 : 0.35 * clamp(point.x, -1, 1) * (yours ? 1 : 0)), camera.position.y - (dev.eye ? 0 : 0.14 + 0.1 * close - 0.12 * show), -4);
   camera.rotation.z += 0.004 * Math.sin(life * 0.4); camera.updateMatrixWorld();
 
-  ufo.update(dt, life, world.beat, pool, { power: tune.power * on * (1 + 0.55 * hold) * (1 - 0.75 * dance), hold, high: tune.high - 0.62 * close - 0.25 * hold, dance, aside: finale < 0 ? 0 : step(1, 4, finale) * step(34, 31, finale) });
+  ufo.update(dt, life, world.beat, pool, { power: tune.power * on * (1 + 0.55 * hold) * (1 - 0.75 * dance), hold, high: tune.high - 1.12 * close + 0.5 * hold, dance, aside: finale < 0 ? 0 : step(1, 4, finale) * step(34, 31, finale) });
   spot.power.value = ufo.beam.intensity; dust.mid.value.set(pool.x, 0, pool.z + 0.8); dust.update(dt);
   party.uPool.value.set(pool.x, pool.z, 1.6, on * (0.55 + 0.4 * hold));
   moon.target.position.set(camera.position.x, 0, -4); moon.position.copy(moon.target.position).add(new THREE.Vector3(MOON.x * 1.1, 1.28, MOON.z * 0.82).normalize().multiplyScalar(32));

@@ -185,7 +185,7 @@ const police = (rig: Rig): Pick<Actor, 'hands' | 'extra'> & { face: (f: number[]
   rig.skin(sculpt(coat, [-0.62, 0.76, -0.24], [0.62, 1.52, 0.29], 0.0115, navy, 0.05), cloth());
   trousers(rig, cloth(), (x, y, z) => { const n = 0.8 + 0.35 * noise(x * 7, y * 5, z * 7), red = Math.abs(z - 0.004) < 0.011 && Math.abs(x) > 0.12; return red ? [0.3, 0.02, 0.02] : [0.016 * n, 0.025 * n, 0.062 * n]; }, { hip: 1.02, leg: 1.04, end: 0.06 });
   shoes(rig, 'boot', leather, [0.02, 0.018, 0.017], { high: 0.09, long: 1.06 });
-  const gold = shine(0xd8a53c), silver = shine(0xc9ccd2);
+  const gold = shine(0xd8a53c, 0.42), silver = shine(0xc9ccd2);
   for (const y of [1.385, 1.29, 1.19, 1.085, 0.9]) for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.0125, 16, 12), gold); b.scale.z = 0.55; b.position.set(s * 0.047 - 0.0, y, front(coat, s * 0.047, y) + 0.003); rig.hold(y > 1.15 ? 'chest' : y > 1 ? 'spine' : 'hips', b); }
   { const b = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0055, 8, 4), gold); b.rotation.z = Math.PI / 4; b.position.set(0, 0.985, front(coat, 0, 0.985) + 0.006); rig.hold('spine', b); }
   { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.007, 5), silver); b.rotation.set(Math.PI / 2, 0, 0); b.position.set(0.1, 1.35, front(coat, 0.1, 1.35) + 0.006); rig.hold('chest', b); }

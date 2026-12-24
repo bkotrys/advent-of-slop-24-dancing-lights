@@ -59,5 +59,7 @@ chunk.lights_fragment_maps += /* glsl */ `
     float run = sp.y / max(.2, -sd.y); vec3 pool = sp + sd * run; pool.z = max(pool.z, -5.); float wide = run * .3;
     vec3 to = pool + vec3(0., .05, 0.) - wp; float d2 = dot(to, to); to /= sqrt(d2 + 1e-4);
     float face = max(0., .3 + .7 * dot(wn, to));
-    irradiance += spotLights[0].color * vec3(.30, .27, .24) * face * wide * wide / (d2 + wide * wide * 1.4) / (run * run) * step(.0, sp.y); }
+    irradiance += spotLights[0].color * vec3(.30, .27, .24) * face * wide * wide / (d2 + wide * wide * 1.4) / (run * run) * step(.0, sp.y);
+    // Whoever stands in the beam is lit a little from all sides, by the air in it.
+    vec3 rel = wp - sp; float deep = dot(rel, sd), off = length(rel - sd * deep); irradiance += spotLights[0].color * smoothstep(deep * .32, deep * .17, off) * step(.1, deep) * .17 / max(1.5, deep * deep); }
 #endif`;
