@@ -1,32 +1,41 @@
-# My Advent of AI Slop entry
+# The Light Made Me Do It
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+A small game for the browser, made for day 24, "Dancing lights", of [Advent of AI Slop](https://advent-of-slop.quesma.com).
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+**Play it: https://bkotrys.github.io/advent-of-slop-24-dancing-lights/**
 
-## Publishing
+You are a UFO with one disco light above a sleeping town. Whoever the light touches has to dance: a cow in a tutu, a
+grandmother on her head, a policeman, a burglar, the statue in the square, the bins, the street lamps. When the light
+moves on, they stop, look around and pretend that nothing happened.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+- Move the mouse, or a finger, to move the light. Go to the edge of the picture to fly along the street.
+- Hold the button, or hold a finger still, to lift the dancers into the air.
+- The arrow keys and the space bar do the same.
+- Every dancer plays one instrument. Keep the light on them for a few seconds and they never stop again. When the whole
+  town is awake, there is a party.
+- Sound is on. Most browsers keep a page silent until the first click or key, and the page tells you when that is so.
+  M, or the button in the corner, mutes it.
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+There are coloured lights that move and pulse with the music, twice a second.
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
+## Sources
 
-## More
+- Plaster, plank and linen surfaces: scans from [Poly Haven](https://polyhaven.com),
+  [CC0](https://polyhaven.com/license): [clay_plaster](https://polyhaven.com/a/clay_plaster),
+  [raw_plank_wall](https://polyhaven.com/a/raw_plank_wall), [rough_linen](https://polyhaven.com/a/rough_linen).
+- Drawing: [three.js](https://threejs.org).
 
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
+The town, the dancers, their steps, the music and every other sound are made by the code in `src/` and `bake/`.
 
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+## How it was made
+
+Model: Claude Opus 5.6. Agent: Claude Code. Tokens: about 310,000 written and 950,000 read, plus 15 million read from cache.
+
+## Commands
 
 ```sh
 pnpm install
 pnpm dev      # http://localhost:5173/
-pnpm build
+pnpm build    # typecheck and build to dist/
+pnpm bake     # makes the shapes and the music in public/a again; needs ffmpeg
 ```
